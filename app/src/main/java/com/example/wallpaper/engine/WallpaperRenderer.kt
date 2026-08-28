@@ -9,6 +9,9 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import com.example.wallpaper.model.AudioColorSyncMode
+import com.example.wallpaper.model.AudioVisualizerMode
+import com.example.wallpaper.model.AudioVisualizerSensitivity
 import com.example.wallpaper.model.CinematicEventFrequency
 import com.example.wallpaper.model.CinematicEventType
 import com.example.wallpaper.model.CinematicMotionPreset
@@ -195,6 +198,18 @@ class WallpaperRenderer {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f
     }
+
+    // Audio Visualizer Paints & State
+    private val audioBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val audioGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val audioWavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.0f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val audioWavePath = Path()
+    private var audioPulsePhase = 0f
 
     // Reusable Geometry Buffers
     private val wavePath1 = Path()
@@ -446,6 +461,11 @@ class WallpaperRenderer {
             }
         }
 
+        // Audio Visualizer Layer
+        if (config.audioVisualizerMode != AudioVisualizerMode.OFF) {
+            drawAudioVisualizer(canvas, config, colors, w, h, dt)
+        }
+
         // Full-Charge Celebration Overlay
         if (celebrationPhase > 0.01f) {
             drawCelebrationBurst(canvas, config, w, h, celebrationPhase)
@@ -453,6 +473,207 @@ class WallpaperRenderer {
 
         // Soft Cinematic Vignette
         drawVignette(canvas, w, h)
+    }
+
+    private fun drawAudioVisualizer(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        w: Float,
+        h: Float,
+        dt: Float
+    ) {
+        audioPulsePhase += dt * 3.5f * config.audioSensitivity.multiplier
+        val intensity = config.simulatedAudioIntensity * config.audioSensitivity.multiplier
+
+        when (config.audioVisualizerMode) {
+            AudioVisualizerMode.NEON_SPECTRUM_BARS -> {
+                drawNeonSpectrumBars(canvas, config, colors, w, h, intensity)
+            }
+            AudioVisualizerMode.RADIAL_PULSE_RINGS -> {
+                drawRadialPulseRings(canvas, config, colors, w, h, intensity)
+            }
+            AudioVisualizerMode.BASS_SHOCKWAVE -> {
+                drawBassShockwaves(canvas, config, colors, w, h, intensity)
+            }
+            AudioVisualizerMode.FLOATING_BEAT_PARTICLES -> {
+                drawBeatParticles(canvas, config, colors, w, h, intensity)
+            }
+            AudioVisualizerMode.CYBER_WAVEFORM -> {
+                drawCyberWaveform(canvas, config, colors, w, h, intensity)
+            }
+            AudioVisualizerMode.OFF -> {}
+        }
+    }
+
+    private fun drawNeonSpectrumBars(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        w: Float,
+        h: Float,
+        intensity: Float
+    ) {
+        val barCount = config.audioBarCount.coerceIn(12, 48)
+        val barSpacing = 4f
+        val totalSpacing = barSpacing * (barCount + 1)
+        val barWidth = (w - totalSpacing) / barCount
+        val baseY = h * 0.88f
+        val maxBarHeight = h * 0.22f * intensity
+
+        for (i in 0 until barCount) {
+            val norm = i.toFloat() / barCount
+            // Frequency simulation curve (bass on left/center, treble on right)
+            val freqWeight = if (norm < 0.3f) 1.2f else if (norm < 0.7f) 0.9f else 0.6f
+            val wavePhase = audioPulsePhase + i * 0.35f
+            val rawHeight = (kotlin.math.sin(wavePhase) * 0.5f + 0.5f) * (kotlin.math.cos(wavePhase * 0.7f) * 0.4f + 0.6f)
+            val barHeight = (rawHeight * maxBarHeight * freqWeight).coerceIn(8f, maxBarHeight)
+
+            val left = barSpacing + i * (barWidth + barSpacing)
+            val top = baseY - barHeight
+            val right = left + barWidth
+            val bottom = baseY
+
+            val barColor = when (config.audioColorSyncMode) {
+                AudioColorSyncMode.PALETTE_MATCH -> if (i % 2 == 0) colors.first else colors.second
+                AudioColorSyncMode.CHROMATIC_BEAT -> {
+                    when {
+                        norm < 0.33f -> 0xFF00E5FF.toInt() // Deep Bass Cyan
+                        norm < 0.66f -> 0xFF7C4DFF.toInt() // Mids Violet
+                        else -> 0xFFFFD700.toInt()        // Highs Amber Gold
+                    }
+                }
+                AudioColorSyncMode.ELECTRIC_NEON -> 0xFF00FFCC.toInt()
+            }
+
+            // Draw Glow
+            audioGlowPaint.color = barColor
+            audioGlowPaint.alpha = (80 * intensity).toInt().coerceIn(20, 140)
+            canvas.drawRoundRect(left - 2f, top - 2f, right + 2f, bottom + 2f, 4f, 4f, audioGlowPaint)
+
+            // Draw Core Bar
+            audioBarPaint.color = barColor
+            audioBarPaint.alpha = (230 * intensity).toInt().coerceIn(100, 255)
+            canvas.drawRoundRect(left, top, right, bottom, 3f, 3f, audioBarPaint)
+
+            // Peak Dot
+            val peakY = top - 6f
+            audioBarPaint.alpha = 255
+            canvas.drawCircle(left + barWidth / 2f, peakY, 2f, audioBarPaint)
+        }
+    }
+
+    private fun drawRadialPulseRings(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        w: Float,
+        h: Float,
+        intensity: Float
+    ) {
+        val cx = w / 2f
+        val cy = h / 2f
+        val maxRadius = w * 0.45f
+
+        audioWavePaint.style = Paint.Style.STROKE
+        for (ring in 0..3) {
+            val ringPhase = (audioPulsePhase * 0.8f + ring * 0.7f) % 2.5f
+            val ringProgress = (ringPhase / 2.5f).coerceIn(0f, 1f)
+            val radius = 40f + ringProgress * maxRadius
+            val ringAlpha = ((1f - ringProgress) * 200 * intensity).toInt().coerceIn(0, 255)
+
+            audioWavePaint.strokeWidth = (5f * (1f - ringProgress) + 1.5f)
+            audioWavePaint.color = if (ring % 2 == 0) colors.first else colors.second
+            audioWavePaint.alpha = ringAlpha
+
+            canvas.drawCircle(cx, cy, radius, audioWavePaint)
+        }
+    }
+
+    private fun drawBassShockwaves(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        w: Float,
+        h: Float,
+        intensity: Float
+    ) {
+        val cx = w / 2f
+        val cy = h * 0.7f
+        val bassHit = kotlin.math.sin(audioPulsePhase * 1.5f).coerceAtLeast(0f) * intensity
+
+        if (bassHit > 0.3f) {
+            val shockRadius = w * 0.35f * bassHit
+            audioGlowPaint.color = colors.first
+            audioGlowPaint.alpha = (120 * (1f - bassHit)).toInt().coerceIn(0, 160)
+            canvas.drawCircle(cx, cy, shockRadius, audioGlowPaint)
+
+            audioWavePaint.color = 0xFFFFD700.toInt()
+            audioWavePaint.strokeWidth = 4f
+            audioWavePaint.alpha = (220 * (1f - bassHit)).toInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, shockRadius * 0.95f, audioWavePaint)
+        }
+    }
+
+    private fun drawBeatParticles(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        w: Float,
+        h: Float,
+        intensity: Float
+    ) {
+        val cx = w / 2f
+        val cy = h * 0.85f
+        val particleCount = 20
+
+        for (i in 0 until particleCount) {
+            val angle = (i.toFloat() / particleCount) * 2f * Math.PI.toFloat() + audioPulsePhase * 0.2f
+            val speed = 30f + (i % 5) * 15f
+            val radius = 20f + ((audioPulsePhase * speed) % (w * 0.35f))
+            val px = cx + kotlin.math.cos(angle) * radius
+            val py = cy + kotlin.math.sin(angle) * radius * 0.6f
+
+            val life = (1f - (radius / (w * 0.35f))).coerceIn(0f, 1f)
+            audioBarPaint.color = if (i % 2 == 0) colors.second else colors.third
+            audioBarPaint.alpha = (life * 255 * intensity).toInt().coerceIn(0, 255)
+            canvas.drawCircle(px, py, 3.5f * life + 1f, audioBarPaint)
+        }
+    }
+
+    private fun drawCyberWaveform(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        w: Float,
+        h: Float,
+        intensity: Float
+    ) {
+        audioWavePath.reset()
+        val centerY = h * 0.82f
+        val step = 10f
+        var x = 0f
+
+        audioWavePath.moveTo(0f, centerY)
+        while (x <= w) {
+            val wave1 = kotlin.math.sin(x * 0.02f + audioPulsePhase * 2f) * 35f * intensity
+            val wave2 = kotlin.math.sin(x * 0.05f - audioPulsePhase * 1.5f) * 15f * intensity
+            val y = centerY + wave1 + wave2
+            audioWavePath.lineTo(x, y)
+            x += step
+        }
+
+        // Glow Layer
+        audioWavePaint.color = colors.first
+        audioWavePaint.strokeWidth = 8f
+        audioWavePaint.alpha = (90 * intensity).toInt().coerceIn(0, 180)
+        canvas.drawPath(audioWavePath, audioWavePaint)
+
+        // Core Sharp Wave
+        audioWavePaint.color = 0xFFFFFFFF.toInt()
+        audioWavePaint.strokeWidth = 2.5f
+        audioWavePaint.alpha = (240 * intensity).toInt().coerceIn(100, 255)
+        canvas.drawPath(audioWavePath, audioWavePaint)
     }
 
     private fun updateCinematicEvents(dt: Float, config: WallpaperConfig) {

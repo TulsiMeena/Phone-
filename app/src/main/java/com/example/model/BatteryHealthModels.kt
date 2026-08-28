@@ -326,3 +326,32 @@ data class ActiveRuleDiagnostic(
     val stateMachinePhase: ChargingStateMachinePhase = ChargingStateMachinePhase.IDLE,
     val isDebouncing: Boolean = false
 )
+
+enum class ChargingHudStyle(val label: String, val description: String, val emoji: String) {
+    CYBER_TELEMETRY_HUD("Cyberpunk Telemetry HUD", "Live Watts, Amps, Volts & Thermal gauges in glowing neon style", "📟"),
+    NEON_CIRCULAR_GAUGE("Neon Arc Power Gauge", "Curved circular charge wattage meter with speed multiplier", "⚡"),
+    COMPACT_FLOATING_PILL("Compact Speed Pill", "Floating dynamic capsule showing wattage and time remaining", "💊"),
+    MINIMAL_STAT_BAR("Minimalist Line Telemetry", "Clean unobtrusive typography with battery health badge", "📊")
+}
+
+enum class ChargingHudPosition(val label: String) {
+    CENTER("Center Screen"),
+    TOP("Top Header (Below Camera)"),
+    BOTTOM("Bottom Floating Bar")
+}
+
+data class ChargingHudConfig(
+    val isEnabled: Boolean = true,
+    val style: ChargingHudStyle = ChargingHudStyle.CYBER_TELEMETRY_HUD,
+    val position: ChargingHudPosition = ChargingHudPosition.CENTER,
+    val showLiveWattage: Boolean = true,
+    val showAmpsAndVolts: Boolean = true,
+    val showTemperatureGauge: Boolean = true,
+    val showTimeToFull: Boolean = true,
+    val showHealthDegradationEstimate: Boolean = true,
+    val showTurboChargeBadge: Boolean = true,
+    val alertOnHighTemp: Boolean = true,
+    val highTempThresholdCelsius: Float = 40.0f,
+    val glowColorHex: Long = 0xFF00E5FF
+)
+

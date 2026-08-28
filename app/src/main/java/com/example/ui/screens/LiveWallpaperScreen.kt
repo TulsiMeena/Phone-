@@ -38,10 +38,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -92,6 +94,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.wallpaper.model.AudioColorSyncMode
+import com.example.wallpaper.model.AudioVisualizerMode
+import com.example.wallpaper.model.AudioVisualizerSensitivity
 import com.example.wallpaper.model.BUILT_IN_COLOR_PALETTES
 import com.example.wallpaper.model.BUILT_IN_WALLPAPER_PRESETS
 import com.example.wallpaper.model.CinematicEventFrequency
@@ -157,6 +162,7 @@ fun LiveWallpaperScreen(
         "Cinematic Events",
         "Color & Palettes",
         "Touch Gravity",
+        "Music & FX",
         "Charging Sync",
         "Performance"
     )
@@ -437,14 +443,18 @@ fun LiveWallpaperScreen(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                6 -> SmartChargingSyncTab(
+                6 -> MusicAudioVisualizerTab(
+                    config = config,
+                    onUpdateConfig = onUpdateConfig
+                )
+                7 -> SmartChargingSyncTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig,
                     onTriggerCelebration = {
                         isFullChargeSimulated = true
                     }
                 )
-                7 -> PerformanceAndDiagnosticsTab(
+                8 -> PerformanceAndDiagnosticsTab(
                     config = config,
                     diagnostics = diagnostics,
                     liveFps = liveFpsSample,
@@ -1408,7 +1418,167 @@ private fun SmartChargingSyncTab(
 }
 
 // ----------------------------------------------------
-// TAB 7: PERFORMANCE & TELEMETRY
+// TAB 7: MUSIC & AUDIO FX (BEAT-REACTIVE ENGINE)
+// ----------------------------------------------------
+@Composable
+private fun MusicAudioVisualizerTab(
+    config: WallpaperConfig,
+    onUpdateConfig: (WallpaperConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Visualizer Mode Selector Card
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(20.dp))
+                        Text("Audio Reactive Visualizer", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Text(
+                        text = if (config.audioVisualizerMode != AudioVisualizerMode.OFF) "ACTIVE" else "OFF",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (config.audioVisualizerMode != AudioVisualizerMode.OFF) Color(0xFF00E676) else Color(0xFF8B9CB5)
+                    )
+                }
+
+                Text(
+                    text = "Live wallpaper particles and spectrum waves pulse in real-time with musical beats and acoustic frequencies.",
+                    fontSize = 11.5.sp,
+                    color = Color(0xFF8B9CB5)
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                AudioVisualizerMode.values().forEach { mode ->
+                    val isSelected = config.audioVisualizerMode == mode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) Color(0xFF14243A) else Color(0xFF0A101C))
+                            .border(1.dp, if (isSelected) Color(0xFF00E5FF) else Color(0xFF1A2638), RoundedCornerShape(12.dp))
+                            .clickable { onUpdateConfig(config.copy(audioVisualizerMode = mode)) }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(mode.emoji, fontSize = 20.sp)
+                            Column {
+                                Text(mode.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text(mode.description, fontSize = 10.sp, color = Color(0xFF8B9CB5))
+                            }
+                        }
+                        if (isSelected) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Audio Sensitivity & Dynamics
+        if (config.audioVisualizerMode != AudioVisualizerMode.OFF) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Sensitivity & Frequency Tuning", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+
+                    // Sensitivity Chips
+                    Text("Response Multiplier", fontSize = 12.sp, color = Color(0xFF8B9CB5))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AudioVisualizerSensitivity.values().forEach { sens ->
+                            val isSelected = config.audioSensitivity == sens
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color(0xFF0B101C),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isSelected) Color(0xFF00E5FF) else Color(0xFF1E2D44)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onUpdateConfig(config.copy(audioSensitivity = sens)) }
+                            ) {
+                                Text(
+                                    text = sens.label.substringBefore(" "),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color(0xFF00E5FF) else Color.White,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Simulation Intensity Slider
+                    Column {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Beat Intensity Preview", fontSize = 12.sp, color = Color(0xFF8B9CB5))
+                            Text("${(config.simulatedAudioIntensity * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00E5FF))
+                        }
+                        Slider(
+                            value = config.simulatedAudioIntensity,
+                            onValueChange = { onUpdateConfig(config.copy(simulatedAudioIntensity = it)) },
+                            valueRange = 0.2f..1.5f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color(0xFF00E5FF),
+                                activeTrackColor = Color(0xFF00E5FF),
+                                inactiveTrackColor = Color(0xFF1E2D44)
+                            )
+                        )
+                    }
+
+                    // Color Sync Mode
+                    Text("Spectrum Color Palette Sync", fontSize = 12.sp, color = Color(0xFF8B9CB5))
+                    AudioColorSyncMode.values().forEach { colorMode ->
+                        val isSelected = config.audioColorSyncMode == colorMode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) Color(0xFF16253B) else Color.Transparent)
+                                .clickable { onUpdateConfig(config.copy(audioColorSyncMode = colorMode)) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(colorMode.label, fontSize = 12.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.White)
+                            if (isSelected) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// TAB 8: PERFORMANCE & TELEMETRY
 // ----------------------------------------------------
 @Composable
 private fun PerformanceAndDiagnosticsTab(

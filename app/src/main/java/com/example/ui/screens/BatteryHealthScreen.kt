@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,10 +85,14 @@ import com.example.model.BatteryHealthStatus
 import com.example.model.BatteryProtectionConfig
 import com.example.model.BatteryStatus
 import com.example.model.BatteryTemperatureState
+import com.example.model.ChargingHudConfig
+import com.example.model.ChargingHudPosition
+import com.example.model.ChargingHudStyle
 import com.example.model.ChargingPlugType
 import com.example.model.ChargingSessionSummary
 import com.example.model.ChargingSpeedTier
 import com.example.model.SmartChargingMode
+import com.example.ui.components.BatteryTelemetryHud
 import com.example.model.SmartChargingTarget
 import com.example.model.TargetColorMode
 import com.example.model.TargetReachedEffect
@@ -120,6 +125,10 @@ fun BatteryHealthScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     var showSimulationTools by remember { mutableStateOf(false) }
     var exportFormatJson by remember { mutableStateOf(true) }
+    var hudConfig by remember { mutableStateOf(ChargingHudConfig()) }
+    var simulatedWatts by remember { mutableFloatStateOf(67.0f) }
+    var simulatedTemp by remember { mutableFloatStateOf(33.5f) }
+    var isLiveTelemetrySimulated by remember { mutableStateOf(false) }
 
     val exportSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -216,6 +225,56 @@ fun BatteryHealthScreen(
                         batteryColor = batteryColor,
                         isCharging = isCharging
                     )
+                }
+
+                // 1.5. Live Charging Wattage & Telemetry HUD (Feature 5)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BatteryTelemetryHud(
+                            batteryInfo = healthInfo,
+                            hudConfig = hudConfig,
+                            simulatedWattage = if (isLiveTelemetrySimulated) simulatedWatts else null,
+                            simulatedTempCelsius = if (isLiveTelemetrySimulated) simulatedTemp else null
+                        )
+
+                        // Interactive HUD Customizer Bar
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFF0E1624),
+                            border = BorderStroke(1.dp, Color(0xFF1E2B3E)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "⚡ HUD Style: ${hudConfig.style.label.substringBefore(" ")}",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        ChargingHudStyle.values().forEach { style ->
+                                            val isSelected = hudConfig.style == style
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.25f) else Color(0xFF162234),
+                                                border = BorderStroke(1.dp, if (isSelected) Color(0xFF00E5FF) else Color.Transparent),
+                                                modifier = Modifier
+                                                    .clickable { hudConfig = hudConfig.copy(style = style) }
+                                                    .padding(2.dp)
+                                            ) {
+                                                Text(style.emoji, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // 2. Hardware Telemetry Grid (Temperature, Voltage, Current, Power)

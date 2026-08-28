@@ -326,6 +326,28 @@ enum class WallpaperSafeAreaMode(val label: String) {
     CUSTOM("Custom Insets")
 }
 
+enum class AudioVisualizerMode(val label: String, val description: String, val emoji: String) {
+    OFF("Off", "No audio reactive elements", "🔇"),
+    NEON_SPECTRUM_BARS("Neon Spectrum Bars", "Multi-band floating equalizer bars with chromatic peak glow", "📊"),
+    RADIAL_PULSE_RINGS("Radial Pulse Rings", "Expanding circular acoustic waves synchronized with musical rhythm", "💫"),
+    BASS_SHOCKWAVE("Bass Shockwave", "Impact wave distortion that ripples when heavy bass drops", "💥"),
+    FLOATING_BEAT_PARTICLES("Beat Velocity Particles", "Particles burst, accelerate and glow on every drumbeat", "✨"),
+    CYBER_WAVEFORM("Laser Waveform", "Continuous glowing oscilloscope laser wave spanning the horizon", "〰️")
+}
+
+enum class AudioVisualizerSensitivity(val label: String, val multiplier: Float) {
+    LOW("Low (0.5×)", 0.5f),
+    BALANCED("Balanced (1.0×)", 1.0f),
+    HIGH("High (1.5×)", 1.5f),
+    ULTRA("Ultra Reactive (2.0×)", 2.0f)
+}
+
+enum class AudioColorSyncMode(val label: String) {
+    PALETTE_MATCH("Match Wallpaper Theme"),
+    CHROMATIC_BEAT("Chromatic Frequency (Bass=Cyan, Mids=Violet, Highs=Gold)"),
+    ELECTRIC_NEON("Hyper Electric Neon Glow")
+}
+
 data class WallpaperConfig(
     val style: WallpaperStyle = WallpaperStyle.NEON_AURORA_DEPTH,
     val sceneSeed: Long = 133742L,
@@ -380,6 +402,13 @@ data class WallpaperConfig(
     val calibrationOffsetY: Float = 0f,
     val isAutoCinematicFallbackEnabled: Boolean = true,
     val isSimulationPreviewActive: Boolean = false,
+    // Audio Visualizer parameters
+    val audioVisualizerMode: AudioVisualizerMode = AudioVisualizerMode.NEON_SPECTRUM_BARS,
+    val audioSensitivity: AudioVisualizerSensitivity = AudioVisualizerSensitivity.BALANCED,
+    val audioColorSyncMode: AudioColorSyncMode = AudioColorSyncMode.CHROMATIC_BEAT,
+    val audioBarCount: Int = 24,
+    val isAudioBassPulseEnabled: Boolean = true,
+    val simulatedAudioIntensity: Float = 0.75f,
     val layers: List<LayerItem> = listOf(
         LayerItem(LayerType.BACKGROUND_ATMOSPHERE, isEnabled = true, opacity = 1.0f),
         LayerItem(LayerType.NEBULA_FLUID, isEnabled = true, opacity = 1.0f),
