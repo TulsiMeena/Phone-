@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AnimationEasing
 import com.example.model.AnimationLoopMode
 import com.example.model.BUILT_IN_PRESETS
+import com.example.model.CameraNotchConfig
 import com.example.model.ColorMode
 import com.example.model.CornerStyle
 import com.example.model.CustomGradient
@@ -108,6 +109,7 @@ import com.example.model.EffectType
 import com.example.model.GlowFalloff
 import com.example.model.GlowPreset
 import com.example.model.IndividualEdgesConfig
+import com.example.model.NotchCutoutType
 import com.example.model.PRESET_COLORS
 import com.example.model.PerformanceMode
 import com.example.model.SingleEdgeConfig
@@ -142,6 +144,7 @@ fun SettingsScreen(
     var isAnimationExpanded by remember { mutableStateOf(false) }
     var isEdgesExpanded by remember { mutableStateOf(false) }
     var isCornersExpanded by remember { mutableStateOf(false) }
+    var isNotchRingExpanded by remember { mutableStateOf(false) }
     var isPerformanceExpanded by remember { mutableStateOf(false) }
     var isPresetsExpanded by remember { mutableStateOf(false) }
 
@@ -983,6 +986,127 @@ fun SettingsScreen(
                             value = (config.cornerLengthPercent - 0.05f) / 0.35f,
                             displayValue = "${(config.cornerLengthPercent * 100).toInt()}%",
                             onValueChange = { onConfigChange(config.copy(cornerLengthPercent = 0.05f + it * 0.35f)) }
+                        )
+                    }
+                }
+            }
+
+            // SECTION: CAMERA NOTCH & PUNCH-HOLE RING
+            CustomizationSectionCard(
+                title = "Camera Notch & Punch-Hole Ring",
+                iconEmoji = "📷",
+                isExpanded = isNotchRingExpanded,
+                onToggleExpand = { isNotchRingExpanded = !isNotchRingExpanded }
+            ) {
+                val notch = config.cameraNotch
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Master Notch Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF161F2E))
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Enable Camera Notch Ring", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                            Text("Draw dynamic neon pulse around front camera cutout", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                        }
+                        Switch(
+                            checked = notch.isEnabled,
+                            onCheckedChange = { onConfigChange(config.copy(cameraNotch = notch.copy(isEnabled = it))) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF00E5FF)
+                            )
+                        )
+                    }
+
+                    // Cutout Placement Type
+                    Column {
+                        Text("Cutout Position & Shape", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            NotchCutoutType.entries.forEach { type ->
+                                val isSelected = notch.cutoutType == type
+                                Surface(
+                                    color = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color(0xFF1E2838),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (isSelected) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.06f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onConfigChange(config.copy(cameraNotch = notch.copy(cutoutType = type))) }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    ) {
+                                        Text(text = type.emoji, fontSize = 14.sp)
+                                        Text(
+                                            text = type.label.substringBefore(" "),
+                                            fontSize = 9.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Radius Slider (12dp to 48dp)
+                    SettingSliderItem(
+                        title = "Notch Ring Radius",
+                        value = (notch.ringRadiusDp - 12f) / 36f,
+                        displayValue = "${notch.ringRadiusDp.toInt()} dp",
+                        onValueChange = { onConfigChange(config.copy(cameraNotch = notch.copy(ringRadiusDp = 12f + it * 36f))) }
+                    )
+
+                    // Stroke Width Slider (1.5dp to 8dp)
+                    SettingSliderItem(
+                        title = "Ring Glow Thickness",
+                        value = (notch.ringThicknessDp - 1.5f) / 6.5f,
+                        displayValue = "${String.format("%.1f", notch.ringThicknessDp)} dp",
+                        onValueChange = { onConfigChange(config.copy(cameraNotch = notch.copy(ringThicknessDp = 1.5f + it * 6.5f))) }
+                    )
+
+                    // Glow Intensity Slider
+                    SettingSliderItem(
+                        title = "Ring Glow Intensity",
+                        value = notch.ringGlowIntensity,
+                        displayValue = "${(notch.ringGlowIntensity * 100).toInt()}%",
+                        onValueChange = { onConfigChange(config.copy(cameraNotch = notch.copy(ringGlowIntensity = it))) }
+                    )
+
+                    // Pulse Breathing Toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF161F2E))
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Breathing Pulse Effect", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                            Text("Continuous subtle glow animation around camera", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                        }
+                        Switch(
+                            checked = notch.isPulseAnimationEnabled,
+                            onCheckedChange = { onConfigChange(config.copy(cameraNotch = notch.copy(isPulseAnimationEnabled = it))) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = Color(0xFF00E5FF)
+                            )
                         )
                     }
                 }

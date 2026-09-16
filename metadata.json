@@ -1,6 +1,6 @@
 {
   "name": "Edge Lighting",
-  "description": "Hardware-accelerated edge lighting engine with 14 ambient visual effects, smart event triggers, advanced 12-effect charging animations, comprehensive battery health telemetry, and full multi-layer 3D Gyroscope Live Movement Wallpaper.",
+  "description": "Hardware-accelerated edge lighting engine, interactive Live Wallpaper, and 3D Circular App Launcher featuring 25 geometric radial modes with real app launching and physics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

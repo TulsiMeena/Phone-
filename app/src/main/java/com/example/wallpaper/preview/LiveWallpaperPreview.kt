@@ -1,5 +1,12 @@
 package com.example.wallpaper.preview
 
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.net.Uri
+import android.util.Log
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,10 +34,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.wallpaper.engine.AdaptiveQualityProfile
+import com.example.wallpaper.engine.InteractiveFishEngine
+import com.example.wallpaper.engine.LiveWallpaperRenderer
 import com.example.wallpaper.engine.SensorMotionTracker
 import com.example.wallpaper.engine.TouchInteractionTracker
 import com.example.wallpaper.engine.WallpaperPerformanceManager
+import com.example.wallpaper.engine.WallpaperPresetManager
 import com.example.wallpaper.engine.WallpaperRenderer
 import com.example.wallpaper.model.WallpaperConfig
 import com.example.wallpaper.model.WallpaperTouchEffect
@@ -51,14 +62,18 @@ fun LiveWallpaperPreview(
 ) {
     val context = LocalContext.current
     val renderer = remember { WallpaperRenderer() }
+    val realisticRenderer = remember(context) { LiveWallpaperRenderer(context) }
     val motionTracker = remember(context) { SensorMotionTracker(context) }
     val touchTracker = remember { TouchInteractionTracker(maxTouchPoints = 8, maxTrailSegments = 40) }
+    val fishEngine = remember { InteractiveFishEngine() }
     val performanceManager = remember(context) { WallpaperPerformanceManager.getInstance(context) }
 
     DisposableEffect(motionTracker) {
         motionTracker.startListening()
+        realisticRenderer.startSensors()
         onDispose {
             motionTracker.stopListening()
+            realisticRenderer.stopSensors()
         }
     }
 
@@ -101,10 +116,25 @@ fun LiveWallpaperPreview(
             )
             .background(Color(0xFF05080E))
             .testTag("live_wallpaper_preview_container")
-            .pointerInput(config.touchEffect, config.touchIntensity, config.touchTrailEnabled) {
-                if (config.touchEffect != WallpaperTouchEffect.OFF && config.touchIntensity != WallpaperTouchIntensity.ZERO) {
+            .pointerInput(config.isVideoWallpaperEnabled, config.isInteractiveFishEnabled, config.fishIntensity, config.touchEffect, config.touchIntensity, config.touchTrailEnabled) {
+                if (config.isVideoWallpaperEnabled && config.isInteractiveFishEnabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        fishEngine.spawnFish(
+                            tapX = down.position.x,
+                            tapY = down.position.y,
+                            screenWidth = size.width.toFloat(),
+                            screenHeight = size.height.toFloat(),
+                            intensityMultiplier = config.fishIntensity
+                        )
+                    }
+                } else {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val pType = WallpaperPresetManager.getPresetForStyle(config.style).particleType
+                        realisticRenderer.touchEngine.onTouchDown(
+                            down.id.value.toInt(), down.position.x, down.position.y, down.pressure, pType
+                        )
                         touchTracker.addTouch(
                             pointerId = down.id.value.toInt(),
                             x = down.position.x,
@@ -121,6 +151,7 @@ fun LiveWallpaperPreview(
                             val changes = event.changes
                             if (changes.isEmpty() || changes.none { it.pressed }) {
                                 changes.forEach {
+                                    realisticRenderer.touchEngine.onTouchUp(it.id.value.toInt())
                                     touchTracker.releaseTouch(it.id.value.toInt())
                                 }
                                 break
@@ -128,6 +159,9 @@ fun LiveWallpaperPreview(
 
                             changes.forEach { change ->
                                 if (change.pressed) {
+                                    realisticRenderer.touchEngine.onTouchMove(
+                                        change.id.value.toInt(), change.position.x, change.position.y, change.pressure, pType
+                                    )
                                     touchTracker.addTouch(
                                         pointerId = change.id.value.toInt(),
                                         x = change.position.x,
@@ -139,6 +173,7 @@ fun LiveWallpaperPreview(
                                         trailEnabled = config.touchTrailEnabled
                                     )
                                 } else {
+                                    realisticRenderer.touchEngine.onTouchUp(change.id.value.toInt())
                                     touchTracker.releaseTouch(change.id.value.toInt())
                                 }
                             }
@@ -147,52 +182,103 @@ fun LiveWallpaperPreview(
                 }
             }
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val nowNano = timeNanos
-            val dtSec = ((nowNano - lastRenderNano) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-            lastRenderNano = nowNano
+        if (config.isVideoWallpaperEnabled) {
+            androidx.compose.runtime.key(config.videoFilePath) {
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).apply {
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                private var previewPlayer: MediaPlayer? = null
 
-            val width = size.width.toInt().coerceAtLeast(1)
-            val height = size.height.toInt().coerceAtLeast(1)
-            renderer.setDimensions(width, height)
+                                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                                    try {
+                                        val mp = MediaPlayer()
+                                        previewPlayer = mp
+                                        mp.setSurface(Surface(st))
+                                        com.example.wallpaper.util.VideoWallpaperHelper.setupMediaPlayerDataSource(
+                                            ctx,
+                                            mp,
+                                            config.videoFilePath
+                                        )
+                                        mp.isLooping = config.isVideoLooping
+                                        val vol = if (config.isVideoAudioMuted) 0f else 1f
+                                        mp.setVolume(vol, vol)
+                                        try {
+                                            if (config.videoSpeedMultiplier != 1.0f) {
+                                                mp.playbackParams = PlaybackParams().apply {
+                                                    speed = config.videoSpeedMultiplier.coerceIn(0.25f, 3.0f)
+                                                }
+                                            }
+                                        } catch (_: Exception) {}
 
-            // Update Spring-damped Virtual Camera
-            val cameraState = motionTracker.update(
-                deltaTimeSec = dtSec,
-                parallaxStrength = config.parallaxStrength,
-                motionSensitivity = config.motionSensitivity,
-                customSensitivityPercent = config.customSensitivityPercent,
-                cinematicPreset = config.cinematicPreset,
-                isMotionLocked = config.isMotionLocked,
-                isReducedMotion = config.isReducedMotion,
-                simulatedTiltX = simulatedTiltX,
-                simulatedTiltY = simulatedTiltY
-            )
+                                        mp.setOnPreparedListener { player ->
+                                            player.start()
+                                        }
+                                        mp.setOnErrorListener { _, what, extra ->
+                                            Log.w("LiveWallpaperPreview", "Preview MediaPlayer error: what=$what, extra=$extra")
+                                            true // Suppress error dialog
+                                        }
+                                        mp.prepareAsync()
+                                    } catch (e: Exception) {
+                                        Log.e("LiveWallpaperPreview", "Error starting preview player", e)
+                                    }
+                                }
 
-            touchTracker.update(dtSec)
-            performanceManager.recordFrame()
-            onFpsSampled(renderer.currentFps)
+                                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {}
 
-            val adaptiveProfile = performanceManager.evaluateQuality(
-                configuredFpsLimit = config.fpsLimit,
-                configuredSaverMode = config.batterySaverMode,
-                batteryLevel = 100,
-                isCharging = isChargingSimulated
-            )
+                                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                    try {
+                                        previewPlayer?.stop()
+                                        previewPlayer?.release()
+                                    } catch (_: Exception) {}
+                                    previewPlayer = null
+                                    return true
+                                }
 
-            drawIntoCanvas { composeCanvas ->
-                renderer.render(
-                    canvas = composeCanvas.nativeCanvas,
-                    config = config,
-                    cameraState = cameraState,
-                    activeTouches = touchTracker.getActivePoints(),
-                    activeTrails = touchTracker.getActiveTrailSegments(),
-                    deltaTimeSec = dtSec,
-                    isCharging = isChargingSimulated,
-                    batteryLevel = 100,
-                    adaptiveProfile = adaptiveProfile,
-                    isFullChargeTargetReached = isFullChargeSimulated
+                                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                            }
+                        }
+                    },
+                    update = { textureView ->
+                        // Dynamic updates if needed
+                    },
+                    modifier = Modifier.fillMaxSize()
                 )
+            }
+
+            // 🐟 Interactive Fish & Splash Overlay on Preview
+            if (config.isInteractiveFishEnabled) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val nowNano = timeNanos
+                    val dtSec = ((nowNano - lastRenderNano) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                    lastRenderNano = nowNano
+
+                    fishEngine.update(dtSec, size.width, size.height)
+                    drawIntoCanvas { composeCanvas ->
+                        fishEngine.draw(composeCanvas.nativeCanvas, size.width, size.height)
+                    }
+                }
+            }
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val nowNano = timeNanos
+                val dtSec = ((nowNano - lastRenderNano) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                lastRenderNano = nowNano
+
+                val width = size.width.toInt().coerceAtLeast(1)
+                val height = size.height.toInt().coerceAtLeast(1)
+                realisticRenderer.setDimensions(width, height)
+                performanceManager.recordFrame()
+                onFpsSampled(60)
+
+                drawIntoCanvas { composeCanvas ->
+                    realisticRenderer.render(
+                        canvas = composeCanvas.nativeCanvas,
+                        config = config,
+                        dtSec = dtSec,
+                        batterySaverMode = config.batterySaverMode
+                    )
+                }
             }
         }
     }

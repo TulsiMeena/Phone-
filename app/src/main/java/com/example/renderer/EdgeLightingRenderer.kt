@@ -12,6 +12,7 @@ import com.example.model.CustomGradient
 import com.example.model.EdgeLightingConfig
 import com.example.model.GlowFalloff
 import com.example.model.GlowPreset
+import com.example.model.NotchCutoutType
 import com.example.model.PerformanceMode
 
 class EdgeLightingRenderer(
@@ -40,6 +41,17 @@ class EdgeLightingRenderer(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+
+    // Camera Notch Ring Paints
+    private val notchRingCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val notchRingGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private var notchPulsePhase = 0f
 
     // Performance tracking
     private var lastFrameTimeNanos: Long = 0L
@@ -138,6 +150,45 @@ class EdgeLightingRenderer(
                 gradient = activeCustomGradient
             )
         }
+
+        // 📸 Camera Notch Lighting Ring
+        if (config.cameraNotch.isEnabled) {
+            drawCameraNotchRing(canvas, deltaSeconds)
+        }
+    }
+
+    private fun drawCameraNotchRing(canvas: Canvas, deltaSeconds: Float) {
+        val notch = config.cameraNotch
+        if (!notch.isEnabled || notch.cutoutType == NotchCutoutType.NONE) return
+
+        notchPulsePhase = (notchPulsePhase + deltaSeconds * 2.5f) % (kotlin.math.PI.toFloat() * 2f)
+        val pulse = if (notch.isPulseAnimationEnabled) (kotlin.math.sin(notchPulsePhase) * 0.22f + 0.78f) else 1.0f
+
+        val ringRadiusPx = notch.ringRadiusDp * density
+        val ringThicknessPx = notch.ringThicknessDp * density
+        val topMarginPx = notch.ringTopMarginDp * density
+
+        val canvasW = canvas.width.toFloat()
+        val cx = when (notch.cutoutType) {
+            NotchCutoutType.CENTER_PUNCH_HOLE, NotchCutoutType.WATERDROP_TEARDROP -> canvasW * 0.5f
+            NotchCutoutType.LEFT_PUNCH_HOLE -> ringRadiusPx * 2f + 18f * density
+            NotchCutoutType.RIGHT_PUNCH_HOLE -> canvasW - (ringRadiusPx * 2f + 18f * density)
+            NotchCutoutType.PILL_DYNAMIC_ISLAND -> canvasW * 0.5f
+            NotchCutoutType.NONE -> return
+        }
+        val cy = topMarginPx + ringRadiusPx
+
+        val color = notch.ringColorHex.toInt()
+        val glowAlpha = ((notch.ringGlowIntensity * 160 * pulse).toInt()).coerceIn(0, 255)
+
+        notchRingGlowPaint.color = ColorUtils.withAlpha(color, glowAlpha)
+        notchRingGlowPaint.strokeWidth = ringThicknessPx * 2.8f
+        canvas.drawCircle(cx, cy, ringRadiusPx, notchRingGlowPaint)
+
+        notchRingCorePaint.color = color
+        notchRingCorePaint.strokeWidth = ringThicknessPx
+        notchRingCorePaint.alpha = (255 * pulse).toInt().coerceIn(100, 255)
+        canvas.drawCircle(cx, cy, ringRadiusPx, notchRingCorePaint)
     }
 
     private var perEdgeAnimPhase: Float = 0f

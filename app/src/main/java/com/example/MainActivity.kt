@@ -19,12 +19,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.model.EdgeLightingConfig
 import com.example.ui.MainViewModel
 import com.example.ui.ScreenState
+import com.example.ui.screens.AodScreen
 import com.example.ui.screens.BatteryHealthScreen
 import com.example.ui.screens.ChargingAnimationScreen
 import com.example.ui.screens.EffectSelectorScreen
 import com.example.ui.screens.GradientEditorScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveWallpaperScreen
+import com.example.ui.screens.PhotoParallaxScreen
 import com.example.ui.screens.PreviewScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SmartTriggersScreen
@@ -83,6 +85,8 @@ class MainActivity : ComponentActivity() {
                 val customWallpaperProfiles by viewModel.customWallpaperProfiles.collectAsState()
                 val recentlyUsedWallpaperIds by viewModel.recentlyUsedWallpaperIds.collectAsState()
                 val wallpaperDiagnostics by viewModel.wallpaperDiagnostics.collectAsState()
+                val aodConfig by viewModel.aodConfig.collectAsState()
+                val launcherConfig by viewModel.launcherConfig.collectAsState()
 
                 // Intercept hardware back button when in sub-screens
                 BackHandler(enabled = currentScreen != ScreenState.HOME) {
@@ -142,6 +146,15 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenLiveWallpaper = {
                                     viewModel.navigateTo(ScreenState.LIVE_WALLPAPER)
+                                },
+                                onOpenAod = {
+                                    viewModel.navigateTo(ScreenState.AMOLED_AOD)
+                                },
+                                onOpenPhotoParallax = {
+                                    viewModel.navigateTo(ScreenState.PHOTO_PARALLAX_CREATOR)
+                                },
+                                onOpenCircularLauncher = {
+                                    viewModel.navigateTo(ScreenState.CIRCULAR_LAUNCHER)
                                 },
                                 onSelectEffect = { effect ->
                                     viewModel.setEffectType(effect)
@@ -435,6 +448,49 @@ class MainActivity : ComponentActivity() {
                                     viewModel.resetWallpaperSettings()
                                 },
                                 onNavigateBack = {
+                                    viewModel.navigateTo(ScreenState.HOME)
+                                }
+                            )
+                        }
+
+                        ScreenState.AMOLED_AOD -> {
+                            AodScreen(
+                                config = aodConfig,
+                                onConfigChange = { updated ->
+                                    viewModel.updateAodConfig(updated)
+                                },
+                                onBack = {
+                                    viewModel.navigateTo(ScreenState.HOME)
+                                }
+                            )
+                        }
+
+                        ScreenState.PHOTO_PARALLAX_CREATOR -> {
+                            PhotoParallaxScreen(
+                                config = wallpaperConfig,
+                                onConfigChange = { updated ->
+                                    viewModel.updateWallpaperConfig(updated)
+                                },
+                                onApplyToWallpaper = {
+                                    viewModel.updateWallpaperConfig(wallpaperConfig)
+                                    viewModel.navigateTo(ScreenState.LIVE_WALLPAPER)
+                                },
+                                onBack = {
+                                    viewModel.navigateTo(ScreenState.HOME)
+                                }
+                            )
+                        }
+
+                        ScreenState.CIRCULAR_LAUNCHER -> {
+                            com.example.launcher.ui.CircularLauncherScreen(
+                                config = launcherConfig,
+                                onUpdateConfig = { updated ->
+                                    viewModel.updateLauncherConfig(updated)
+                                },
+                                onToggleFavorite = { pkg ->
+                                    viewModel.toggleLauncherFavorite(pkg)
+                                },
+                                onBack = {
                                     viewModel.navigateTo(ScreenState.HOME)
                                 }
                             )

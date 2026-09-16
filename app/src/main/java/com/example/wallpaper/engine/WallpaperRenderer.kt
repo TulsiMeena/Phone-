@@ -19,6 +19,7 @@ import com.example.wallpaper.model.FullChargeCelebration
 import com.example.wallpaper.model.GradientType
 import com.example.wallpaper.model.LayerType
 import com.example.wallpaper.model.ParallaxProfile
+import com.example.wallpaper.model.PhotoParallaxPreset
 import com.example.wallpaper.model.Procedural3DObjectType
 import com.example.wallpaper.model.TimeMoodProfile
 import com.example.wallpaper.model.WallpaperAnimationSpeed
@@ -28,6 +29,7 @@ import com.example.wallpaper.model.WallpaperConfig
 import com.example.wallpaper.model.WallpaperDepthOfField
 import com.example.wallpaper.model.WallpaperStyle
 import com.example.wallpaper.model.WallpaperTouchEffect
+import com.example.wallpaper.model.WeatherFxMode
 import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.abs
@@ -229,6 +231,96 @@ class WallpaperRenderer {
     private var chargingTransitionPhase = 0f
     private var celebrationPhase = 0f
 
+    // 🌦️ Weather FX System State
+    class RainDrop {
+        var x: Float = 0f
+        var y: Float = 0f
+        var vy: Float = 800f
+        var length: Float = 22f
+        var alpha: Float = 0.7f
+        var splashRadius: Float = 0f
+        var splashAlpha: Float = 0f
+    }
+
+    class SnowflakeParticle {
+        var x: Float = 0f
+        var y: Float = 0f
+        var vy: Float = 80f
+        var size: Float = 5f
+        var driftPhase: Float = 0f
+        var spinAngle: Float = 0f
+        var spinSpeed: Float = 1f
+    }
+
+    private val maxRainDrops = 60
+    private val rainDrops = Array(maxRainDrops) { RainDrop() }
+
+    private val maxSnowflakes = 70
+    private val snowflakes = Array(maxSnowflakes) { SnowflakeParticle() }
+
+    private var lightningActive = false
+    private var lightningFlashAlpha = 0f
+    private var lightningTimerSec = 3.0f
+    private val lightningPath = Path()
+
+    // 🖼️ 3D Photo Parallax Silhouette Path & Paints
+    private val photoSubjectPath = Path()
+    private val photoSilhouettePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val photoContourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val photoGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 10f
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    // 👆 Gesture Shockwave State
+    private var gestureShockwaveActive = false
+    private var gestureShockwaveRadius = 0f
+    private var gestureShockwaveMaxRadius = 600f
+    private var gestureShockwaveAlpha = 0f
+    private var gestureShockwaveX = 0f
+    private var gestureShockwaveY = 0f
+    private val gestureShockwavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5f
+    }
+
+    // Weather Paints
+    private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.0f
+        color = Color.argb(160, 180, 230, 255)
+    }
+    private val splashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f
+        color = Color.argb(140, 180, 235, 255)
+    }
+    private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(220, 240, 248, 255)
+    }
+    private val lightningPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(240, 220, 245, 255)
+    }
+    private val lightningGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 12f
+        strokeCap = Paint.Cap.ROUND
+        color = Color.argb(100, 0, 229, 255)
+    }
+    private val weatherAmbientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
     fun setDimensions(w: Int, h: Int, seed: Long = currentSeed) {
         if (w <= 0 || h <= 0) return
         this.width = w
@@ -322,6 +414,28 @@ class WallpaperRenderer {
         // 5. Initialize Meteors
         for (m in meteors) {
             m.isActive = false
+        }
+
+        // 6. Initialize Weather Droplets & Snowflakes
+        for (i in rainDrops.indices) {
+            val drop = rainDrops[i]
+            drop.x = rand.nextFloat() * width
+            drop.y = rand.nextFloat() * height
+            drop.vy = 850f + rand.nextFloat() * 550f
+            drop.length = 20f + rand.nextFloat() * 24f
+            drop.alpha = 0.45f + rand.nextFloat() * 0.45f
+            drop.splashRadius = 0f
+            drop.splashAlpha = 0f
+        }
+        for (i in snowflakes.indices) {
+            val flake = snowflakes[i]
+            flake.x = rand.nextFloat() * width
+            flake.y = rand.nextFloat() * height
+            flake.vy = 55f + rand.nextFloat() * 75f
+            flake.size = 3.5f + rand.nextFloat() * 4.5f
+            flake.driftPhase = rand.nextFloat() * (PI.toFloat() * 2f)
+            flake.spinAngle = rand.nextFloat() * 360f
+            flake.spinSpeed = (rand.nextFloat() - 0.5f) * 60f
         }
     }
 
@@ -461,9 +575,24 @@ class WallpaperRenderer {
             }
         }
 
+        // 🖼️ 3D Parallax Photo Creator Layer
+        if (config.isPhotoParallaxEnabled) {
+            drawPhotoParallaxLayer(canvas, config, camX, camY, w, h, dt)
+        }
+
+        // 🌦️ Dynamic Weather FX Layer
+        if (config.isWeatherEnabled && config.weatherMode != WeatherFxMode.OFF) {
+            drawWeatherLayer(canvas, config, colors, camX, camY, w, h, dt)
+        }
+
         // Audio Visualizer Layer
         if (config.audioVisualizerMode != AudioVisualizerMode.OFF) {
             drawAudioVisualizer(canvas, config, colors, w, h, dt)
+        }
+
+        // 👆 Gesture Shockwave Effect
+        if (gestureShockwaveActive) {
+            drawGestureShockwave(canvas, dt)
         }
 
         // Full-Charge Celebration Overlay
@@ -1456,5 +1585,339 @@ class WallpaperRenderer {
         val green = (Color.green(c1) * ir + Color.green(c2) * r).toInt()
         val blue = (Color.blue(c1) * ir + Color.blue(c2) * r).toInt()
         return Color.argb(a, red, green, blue)
+    }
+
+    // ----------------------------------------------------
+    // 🌦️ DYNAMIC WEATHER FX RENDERING
+    // ----------------------------------------------------
+    private fun drawWeatherLayer(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        colors: Triple<Int, Int, Int>,
+        camX: Float,
+        camY: Float,
+        w: Float,
+        h: Float,
+        dt: Float
+    ) {
+        val intensity = config.weatherIntensity.coerceIn(0.2f, 2.0f)
+        val wind = config.weatherWindForce.coerceIn(-1.5f, 1.5f)
+
+        when (config.weatherMode) {
+            WeatherFxMode.RAIN_DROPLETS -> {
+                drawRainDroplets(canvas, w, h, dt, intensity, wind, camX)
+            }
+            WeatherFxMode.THUNDERSTORM_LIGHTNING -> {
+                drawRainDroplets(canvas, w, h, dt, intensity * 1.2f, wind * 1.5f, camX)
+                drawThunderstormLightning(canvas, config, w, h, dt)
+            }
+            WeatherFxMode.SNOWFALL_MIST -> {
+                drawSnowfallMist(canvas, w, h, dt, intensity, wind, camX)
+            }
+            WeatherFxMode.DAY_NIGHT_CYCLE -> {
+                drawDayNightAtmosphere(canvas, config, w, h)
+            }
+            WeatherFxMode.OFF -> {}
+        }
+
+        if (config.isDayNightShiftEnabled && config.weatherMode != WeatherFxMode.DAY_NIGHT_CYCLE) {
+            drawDayNightAtmosphere(canvas, config, w, h)
+        }
+    }
+
+    private fun drawRainDroplets(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        dt: Float,
+        intensity: Float,
+        wind: Float,
+        camX: Float
+    ) {
+        val windOffset = wind * 250f
+        val dropCount = (maxRainDrops * intensity).toInt().coerceIn(15, maxRainDrops)
+
+        for (i in 0 until dropCount) {
+            val drop = rainDrops[i]
+            drop.y += drop.vy * dt
+            drop.x += (windOffset + camX * 0.2f) * dt
+
+            // Check if drop hit bottom of screen -> trigger splash
+            if (drop.y > h - 15f) {
+                drop.splashRadius = 2f
+                drop.splashAlpha = drop.alpha
+                drop.y = -drop.length - (Random.nextFloat() * 100f)
+                drop.x = Random.nextFloat() * w
+            }
+
+            // Wrap around horizontal boundaries
+            if (drop.x < -40f) drop.x = w + 20f
+            if (drop.x > w + 40f) drop.x = -20f
+
+            // Draw rain streak
+            val tailX = drop.x - (wind * 14f)
+            val tailY = drop.y - drop.length
+            rainPaint.alpha = (drop.alpha * 190).toInt().coerceIn(40, 220)
+            canvas.drawLine(tailX, tailY, drop.x, drop.y, rainPaint)
+
+            // Draw droplet splash ring
+            if (drop.splashAlpha > 0.05f) {
+                drop.splashRadius += 35f * dt
+                drop.splashAlpha -= 3.2f * dt
+                splashPaint.alpha = (drop.splashAlpha * 150).toInt().coerceIn(0, 180)
+                reusableRect.set(
+                    drop.x - drop.splashRadius * 1.8f,
+                    h - 15f - drop.splashRadius * 0.4f,
+                    drop.x + drop.splashRadius * 1.8f,
+                    h - 15f + drop.splashRadius * 0.4f
+                )
+                canvas.drawOval(reusableRect, splashPaint)
+            }
+        }
+    }
+
+    private fun drawThunderstormLightning(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        w: Float,
+        h: Float,
+        dt: Float
+    ) {
+        lightningTimerSec -= dt
+        if (lightningTimerSec <= 0f) {
+            triggerWeatherLightning()
+            val freq = config.weatherLightningFrequency.coerceIn(0.1f, 1.0f)
+            lightningTimerSec = (4.0f / freq) + (Random.nextFloat() * 3.0f)
+        }
+
+        if (lightningFlashAlpha > 0.01f) {
+            lightningFlashAlpha -= dt * 2.8f
+            val alphaInt = (lightningFlashAlpha.coerceIn(0f, 1f) * 180).toInt()
+
+            // Sky flash bloom
+            weatherAmbientPaint.color = Color.argb(alphaInt, 200, 235, 255)
+            canvas.drawRect(0f, 0f, w, h, weatherAmbientPaint)
+
+            // Render jagged lightning bolt
+            lightningGlowPaint.alpha = (alphaInt * 0.7f).toInt().coerceIn(0, 255)
+            lightningPaint.alpha = (alphaInt * 1.2f).toInt().coerceIn(0, 255)
+            canvas.drawPath(lightningPath, lightningGlowPaint)
+            canvas.drawPath(lightningPath, lightningPaint)
+        }
+    }
+
+    fun triggerWeatherLightning() {
+        lightningActive = true
+        lightningFlashAlpha = 1.0f
+        lightningPath.reset()
+
+        val startX = width * (0.2f + Random.nextFloat() * 0.6f)
+        var currentX = startX
+        var currentY = 0f
+        lightningPath.moveTo(currentX, currentY)
+
+        val segments = 8 + Random.nextInt(6)
+        val segHeight = height * 0.75f / segments
+
+        for (s in 0 until segments) {
+            val deltaX = (Random.nextFloat() - 0.5f) * 90f
+            currentX += deltaX
+            currentY += segHeight + (Random.nextFloat() * 20f)
+            lightningPath.lineTo(currentX, currentY)
+
+            // Occasional secondary fork
+            if (Random.nextFloat() < 0.35f && s < segments - 2) {
+                val forkX = currentX + (Random.nextFloat() - 0.5f) * 110f
+                val forkY = currentY + segHeight * 0.7f
+                lightningPath.moveTo(currentX, currentY)
+                lightningPath.lineTo(forkX, forkY)
+                lightningPath.moveTo(currentX, currentY)
+            }
+        }
+    }
+
+    private fun drawSnowfallMist(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        dt: Float,
+        intensity: Float,
+        wind: Float,
+        camX: Float
+    ) {
+        val flakeCount = (maxSnowflakes * intensity).toInt().coerceIn(20, maxSnowflakes)
+        for (i in 0 until flakeCount) {
+            val flake = snowflakes[i]
+            flake.y += flake.vy * dt
+            flake.driftPhase += dt * 1.5f
+            val drift = sin(flake.driftPhase) * 25f + wind * 40f + camX * 0.15f
+            flake.x += drift * dt
+            flake.spinAngle += flake.spinSpeed * dt
+
+            if (flake.y > h + 10f) {
+                flake.y = -15f
+                flake.x = Random.nextFloat() * w
+            }
+            if (flake.x < -20f) flake.x = w + 10f
+            if (flake.x > w + 20f) flake.x = -10f
+
+            snowPaint.alpha = (180 + sin(flake.driftPhase) * 40).toInt().coerceIn(80, 240)
+            canvas.drawCircle(flake.x, flake.y, flake.size, snowPaint)
+        }
+    }
+
+    private fun drawDayNightAtmosphere(canvas: Canvas, config: WallpaperConfig, w: Float, h: Float) {
+        val hour = if (config.simulatedHourOfDay in 0f..24f) config.simulatedHourOfDay else Calendar.getInstance().get(Calendar.HOUR_OF_DAY).toFloat()
+        val (tintColor, tintAlpha) = when {
+            hour in 5f..8f -> Pair(0xFFFFB300.toInt(), 0.15f) // Golden Sunrise
+            hour in 17f..19.5f -> Pair(0xFFFF4081.toInt(), 0.18f) // Purple Sunset
+            hour > 21f || hour < 4.5f -> Pair(0xFF0D47A1.toInt(), 0.28f) // Deep Midnight Blue
+            else -> Pair(0x00000000, 0f) // Clear Day
+        }
+
+        if (tintAlpha > 0.01f) {
+            weatherAmbientPaint.color = tintColor
+            weatherAmbientPaint.alpha = (tintAlpha * 255).toInt()
+            canvas.drawRect(0f, 0f, w, h, weatherAmbientPaint)
+        }
+    }
+
+    // ----------------------------------------------------
+    // 🖼️ 3D PHOTO PARALLAX CREATOR RENDERING
+    // ----------------------------------------------------
+    private fun drawPhotoParallaxLayer(
+        canvas: Canvas,
+        config: WallpaperConfig,
+        camX: Float,
+        camY: Float,
+        w: Float,
+        h: Float,
+        dt: Float
+    ) {
+        val depth = config.photoSubjectDepth.coerceIn(0.2f, 1.2f)
+        val tiltSens = config.photoTiltSensitivity.coerceIn(0.2f, 2.5f)
+        val offsetX = camX * depth * tiltSens
+        val offsetY = camY * depth * tiltSens
+
+        val cx = w * 0.5f + offsetX
+        val cy = h * 0.52f + offsetY
+        val baseColor = config.photoNeonEdgeColorHex.toInt()
+
+        photoSubjectPath.reset()
+        when (config.photoPreset) {
+            PhotoParallaxPreset.CYBERPUNK_SKYLINE -> {
+                // High-tech skyscraper silhouette skyline
+                val left = cx - w * 0.42f
+                val right = cx + w * 0.42f
+                val groundY = cy + h * 0.22f
+
+                photoSubjectPath.moveTo(left, groundY)
+                photoSubjectPath.lineTo(left + 30f, groundY - 180f)
+                photoSubjectPath.lineTo(left + 70f, groundY - 180f)
+                photoSubjectPath.lineTo(left + 90f, groundY - 260f)
+                photoSubjectPath.lineTo(cx - 30f, groundY - 320f)
+                photoSubjectPath.lineTo(cx - 10f, groundY - 420f) // Central spire
+                photoSubjectPath.lineTo(cx + 10f, groundY - 420f)
+                photoSubjectPath.lineTo(cx + 30f, groundY - 320f)
+                photoSubjectPath.lineTo(right - 80f, groundY - 240f)
+                photoSubjectPath.lineTo(right - 40f, groundY - 160f)
+                photoSubjectPath.lineTo(right, groundY)
+                photoSubjectPath.close()
+            }
+            PhotoParallaxPreset.CYBER_SAMURAI -> {
+                // Geometric Ronin / Warrior silhouette
+                val headRadius = 28f
+                photoSubjectPath.addCircle(cx, cy - 140f, headRadius, Path.Direction.CW)
+                // Katana blade angle
+                photoSubjectPath.moveTo(cx - 120f, cy + 90f)
+                photoSubjectPath.lineTo(cx + 110f, cy - 230f)
+                photoSubjectPath.lineTo(cx + 114f, cy - 228f)
+                photoSubjectPath.lineTo(cx - 116f, cy + 92f)
+                photoSubjectPath.close()
+                // Shoulders & Armor
+                photoSubjectPath.moveTo(cx - 85f, cy + 120f)
+                photoSubjectPath.lineTo(cx - 65f, cy - 70f)
+                photoSubjectPath.lineTo(cx + 65f, cy - 70f)
+                photoSubjectPath.lineTo(cx + 85f, cy + 120f)
+                photoSubjectPath.close()
+            }
+            PhotoParallaxPreset.SPACE_EXPLORER -> {
+                // Futuristic astronaut helmet & suit
+                photoSubjectPath.addOval(RectF(cx - 65f, cy - 170f, cx + 65f, cy - 50f), Path.Direction.CW)
+                photoSubjectPath.moveTo(cx - 95f, cy + 140f)
+                photoSubjectPath.lineTo(cx - 75f, cy - 40f)
+                photoSubjectPath.lineTo(cx + 75f, cy - 40f)
+                photoSubjectPath.lineTo(cx + 95f, cy + 140f)
+                photoSubjectPath.close()
+            }
+            PhotoParallaxPreset.HYPERCAR_NEON -> {
+                // Sleek supercar aerodynamic profile
+                val carLeft = cx - w * 0.38f
+                val carRight = cx + w * 0.38f
+                photoSubjectPath.moveTo(carLeft, cy + 50f)
+                photoSubjectPath.lineTo(carLeft + 80f, cy)
+                photoSubjectPath.lineTo(cx - 50f, cy - 60f)
+                photoSubjectPath.lineTo(cx + 70f, cy - 60f)
+                photoSubjectPath.lineTo(carRight - 40f, cy + 10f)
+                photoSubjectPath.lineTo(carRight, cy + 50f)
+                photoSubjectPath.close()
+            }
+            PhotoParallaxPreset.PRISMATIC_CRYSTAL -> {
+                // Floating geometric 3D crystal monolith
+                photoSubjectPath.moveTo(cx, cy - 200f)
+                photoSubjectPath.lineTo(cx + 90f, cy - 40f)
+                photoSubjectPath.lineTo(cx + 60f, cy + 160f)
+                photoSubjectPath.lineTo(cx, cy + 220f)
+                photoSubjectPath.lineTo(cx - 60f, cy + 160f)
+                photoSubjectPath.lineTo(cx - 90f, cy - 40f)
+                photoSubjectPath.close()
+            }
+        }
+
+        // Dark holographic body
+        photoSilhouettePaint.color = Color.argb(190, 10, 15, 28)
+        canvas.drawPath(photoSubjectPath, photoSilhouettePaint)
+
+        // Neon Glow Contour
+        if (config.isPhotoNeonEdgeGlowEnabled) {
+            photoGlowPaint.color = Color.argb(100, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+            canvas.drawPath(photoSubjectPath, photoGlowPaint)
+
+            photoContourPaint.color = baseColor
+            canvas.drawPath(photoSubjectPath, photoContourPaint)
+        }
+    }
+
+    // ----------------------------------------------------
+    // 👆 DOUBLE TAP & SHAKE GESTURE SHOCKWAVE
+    // ----------------------------------------------------
+    fun triggerGestureShockwave(cx: Float = width * 0.5f, cy: Float = height * 0.5f) {
+        gestureShockwaveActive = true
+        gestureShockwaveRadius = 10f
+        gestureShockwaveMaxRadius = max(width.toFloat(), height.toFloat()) * 0.85f
+        gestureShockwaveAlpha = 1.0f
+        gestureShockwaveX = cx
+        gestureShockwaveY = cy
+    }
+
+    private fun drawGestureShockwave(canvas: Canvas, dt: Float) {
+        gestureShockwaveRadius += (gestureShockwaveMaxRadius * 1.8f) * dt
+        gestureShockwaveAlpha -= 1.6f * dt
+
+        if (gestureShockwaveAlpha <= 0.02f || gestureShockwaveRadius >= gestureShockwaveMaxRadius) {
+            gestureShockwaveActive = false
+            return
+        }
+
+        val a = (gestureShockwaveAlpha.coerceIn(0f, 1f) * 230).toInt()
+        gestureShockwavePaint.color = Color.argb(a, 0, 229, 255)
+        gestureShockwavePaint.strokeWidth = 6f * gestureShockwaveAlpha
+        canvas.drawCircle(gestureShockwaveX, gestureShockwaveY, gestureShockwaveRadius, gestureShockwavePaint)
+
+        // Secondary inner neon echo
+        if (gestureShockwaveRadius > 40f) {
+            gestureShockwavePaint.color = Color.argb((a * 0.5f).toInt(), 255, 64, 129)
+            canvas.drawCircle(gestureShockwaveX, gestureShockwaveY, gestureShockwaveRadius * 0.82f, gestureShockwavePaint)
+        }
     }
 }

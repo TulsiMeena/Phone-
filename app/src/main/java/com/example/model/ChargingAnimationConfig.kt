@@ -145,6 +145,14 @@ data class ChargingSessionState(
     val fps: Float = 60.0f
 )
 
+enum class ChargingSoundTheme(val label: String, val emoji: String, val description: String) {
+    CYBER_WARP("Cyber Warp", "🚀", "Ascending 4-tone quantum synthesis"),
+    SCI_FI_ENGINE("Sci-Fi Engine", "⚡", "Reactor power ramp frequency sweep"),
+    CRYSTAL_BELL("Crystal Harmony", "🔔", "Dual harmonic resonant chime"),
+    PULSE_CHIME("Digital Beep", "🔉", "Clean tactile dual-frequency confirmation"),
+    MUTE("Muted", "🔇", "Silent operation without sound effects")
+}
+
 data class ChargingAnimationConfig(
     val isEnabled: Boolean = true,
     val style: ChargingAnimationStyle = ChargingAnimationStyle.BATTERY_FILL,
@@ -192,6 +200,12 @@ data class ChargingAnimationConfig(
     val nearFullThreshold: FullBatteryThreshold = FullBatteryThreshold.PCT_90,
     val nearFullStyle: ChargingAnimationStyle = ChargingAnimationStyle.AURORA_CHARGE,
     val nearFullModeStyle: NearFullModeStyle = NearFullModeStyle.SUBTLE_BREATHING,
+    // Sound & Audio Alerts
+    val soundTheme: ChargingSoundTheme = ChargingSoundTheme.CYBER_WARP,
+    val isSoundAlertsEnabled: Boolean = true,
+    val isBatteryFullAlarmEnabled: Boolean = true,
+    val isHighTempVoiceWarningEnabled: Boolean = true,
+    val soundVolumePercent: Int = 80,
     // Safety & Comfort
     val reduceFlashing: Boolean = false
 ) {

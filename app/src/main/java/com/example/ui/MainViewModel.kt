@@ -44,16 +44,22 @@ enum class ScreenState {
     SMART_TRIGGERS,
     CHARGING_ANIMATION,
     BATTERY_HEALTH,
-    LIVE_WALLPAPER
+    LIVE_WALLPAPER,
+    AMOLED_AOD,
+    PHOTO_PARALLAX_CREATOR,
+    CIRCULAR_LAUNCHER
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = EdgeLightingPreferences.getInstance(application)
     private val wallpaperPreferences = com.example.wallpaper.data.WallpaperPreferences.getInstance(application)
+    private val launcherPreferences = com.example.launcher.data.CircularLauncherPreferences.getInstance(application)
     private val triggerManager = com.example.trigger.TriggerManager.getInstance(application)
     private val chargingManager = com.example.charging.ChargingManager.getInstance(application)
     private val healthRepository = com.example.charging.BatteryHealthRepository.getInstance(application)
+
+    val launcherConfig: StateFlow<com.example.launcher.model.CircularLauncherConfig> = launcherPreferences.configFlow
 
     val wallpaperConfig: StateFlow<com.example.wallpaper.model.WallpaperConfig> = wallpaperPreferences.configFlow
     val customWallpaperProfiles: StateFlow<List<com.example.wallpaper.model.CustomWallpaperProfile>> = wallpaperPreferences.customProfilesFlow
@@ -83,6 +89,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val triggersConfig: StateFlow<com.example.model.SmartTriggersConfig> = triggerManager.triggersConfig
     val activeTriggerSession: StateFlow<com.example.trigger.ActiveTriggerSession?> = triggerManager.activeSession
     val triggerLogs: StateFlow<List<com.example.model.TriggerLogItem>> = triggerManager.triggerLogs
+
+    private val _aodConfig = MutableStateFlow(com.example.model.AodConfig())
+    val aodConfig: StateFlow<com.example.model.AodConfig> = _aodConfig.asStateFlow()
 
     val config: StateFlow<EdgeLightingConfig> = preferences.configFlow
         .stateIn(
@@ -600,6 +609,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetWallpaperSettings() {
         wallpaperPreferences.resetWallpaperSettings()
+    }
+
+    fun updateAodConfig(config: com.example.model.AodConfig) {
+        _aodConfig.value = config
+    }
+
+    fun updateCameraNotchConfig(notchConfig: com.example.model.CameraNotchConfig) {
+        val current = preferences.getConfig()
+        updateFullConfig(current.copy(cameraNotch = notchConfig))
+    }
+
+    fun testChargingAudioPlug() {
+        chargingManager.playTestChargingSound(com.example.model.ChargingSoundTheme.CYBER_WARP)
+    }
+
+    fun testChargingAudioAlarm() {
+        chargingManager.playTestFullBatteryAlarm()
+    }
+
+    fun updateLauncherConfig(config: com.example.launcher.model.CircularLauncherConfig) {
+        launcherPreferences.updateConfig(config)
+    }
+
+    fun toggleLauncherFavorite(packageName: String) {
+        launcherPreferences.toggleFavorite(packageName)
     }
 
     private fun startMetricsCollector() {

@@ -561,5 +561,28 @@ data class EdgeLightingConfig(
     val oceanWaveIntensity: Float = 0.6f,
     val cometTailLengthPercent: Float = 0.45f,
     val sparkDensity: Float = 0.6f,
-    val waveWidthPercent: Float = 0.30f
+    val waveWidthPercent: Float = 0.30f,
+    // 📸 Camera Notch Lighting Ring
+    val cameraNotch: CameraNotchConfig = CameraNotchConfig()
+)
+
+enum class NotchCutoutType(val label: String, val emoji: String) {
+    NONE("Disabled", "🚫"),
+    CENTER_PUNCH_HOLE("Center Punch Hole", "🎯"),
+    LEFT_PUNCH_HOLE("Left Punch Hole", "↖️"),
+    RIGHT_PUNCH_HOLE("Right Punch Hole", "↗️"),
+    WATERDROP_TEARDROP("Waterdrop / Teardrop", "💧"),
+    PILL_DYNAMIC_ISLAND("Pill / Dynamic Capsule", "💊")
+}
+
+data class CameraNotchConfig(
+    val isEnabled: Boolean = false,
+    val cutoutType: NotchCutoutType = NotchCutoutType.CENTER_PUNCH_HOLE,
+    val ringRadiusDp: Float = 18f,
+    val ringThicknessDp: Float = 3.5f,
+    val ringGlowIntensity: Float = 0.8f,
+    val ringColorHex: Long = 0xFF00E5FF,
+    val isPulseAnimationEnabled: Boolean = true,
+    val isBatteryLevelRing: Boolean = false,
+    val ringTopMarginDp: Float = 12f
 )

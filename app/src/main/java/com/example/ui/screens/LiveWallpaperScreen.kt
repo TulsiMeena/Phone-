@@ -4,7 +4,11 @@ import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
@@ -101,6 +106,7 @@ import com.example.wallpaper.model.BUILT_IN_COLOR_PALETTES
 import com.example.wallpaper.model.BUILT_IN_WALLPAPER_PRESETS
 import com.example.wallpaper.model.CinematicEventFrequency
 import com.example.wallpaper.model.CinematicMotionPreset
+import com.example.wallpaper.model.ClockWidgetStyle
 import com.example.wallpaper.model.ColorPalette
 import com.example.wallpaper.model.CustomWallpaperProfile
 import com.example.wallpaper.model.FullChargeCelebration
@@ -113,15 +119,22 @@ import com.example.wallpaper.model.WallpaperAnimationSpeed
 import com.example.wallpaper.model.WallpaperBatterySaverMode
 import com.example.wallpaper.model.WallpaperChargingReaction
 import com.example.wallpaper.model.WallpaperColorMode
+import com.example.wallpaper.model.VideoScaleMode
 import com.example.wallpaper.model.WallpaperConfig
+import com.example.wallpaper.util.VideoWallpaperHelper
 import com.example.wallpaper.model.WallpaperDepthOfField
 import com.example.wallpaper.model.WallpaperDiagnosticInfo
+import com.example.wallpaper.engine.WallpaperPresetManager
+import com.example.wallpaper.preview.FullScreenLiveWallpaperPreview
+import com.example.wallpaper.model.WallpaperDoubleTapAction
 import com.example.wallpaper.model.WallpaperFpsLimit
 import com.example.wallpaper.model.WallpaperMotionSensitivity
 import com.example.wallpaper.model.WallpaperParallaxStrength
+import com.example.wallpaper.model.WallpaperShakeAction
 import com.example.wallpaper.model.WallpaperStyle
 import com.example.wallpaper.model.WallpaperTouchEffect
 import com.example.wallpaper.model.WallpaperTouchIntensity
+import com.example.wallpaper.model.WeatherFxMode
 import com.example.wallpaper.preview.LiveWallpaperPreview
 import com.example.wallpaper.service.AdvancedLiveWallpaperService
 import java.util.Random
@@ -142,7 +155,7 @@ fun LiveWallpaperScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(1) }
 
     // Interactive simulation states
     var simulatedTiltX by remember { mutableStateOf<Float?>(null) }
@@ -154,17 +167,31 @@ fun LiveWallpaperScreen(
     var showSaveProfileDialog by remember { mutableStateOf(false) }
     var newProfileName by remember { mutableStateOf("") }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var isFullScreenPreviewActive by remember { mutableStateOf(false) }
+
+    if (isFullScreenPreviewActive) {
+        FullScreenLiveWallpaperPreview(
+            config = config,
+            onConfigChanged = onUpdateConfig,
+            onDismiss = { isFullScreenPreviewActive = false }
+        )
+        return
+    }
 
     val tabTitles = listOf(
         "World & Seed",
+        "🌊 Ocean & Video",
         "3D Objects & Depth",
         "Parallax 2.0",
+        "Weather FX",
+        "Shake & Gestures",
         "Cinematic Events",
         "Color & Palettes",
         "Touch Gravity",
         "Music & FX",
         "Charging Sync",
-        "Performance"
+        "Performance",
+        "⏱️ 3D Clock & AMOLED"
     )
 
     Scaffold(
@@ -274,81 +301,205 @@ fun LiveWallpaperScreen(
                                         .background(Color(0xFF00E676), CircleShape)
                                 )
                                 Text(
-                                    text = "$liveFpsSample FPS • 5-Plane 3D • Seed #${config.sceneSeed % 10000}",
+                                    text = if (config.isVideoWallpaperEnabled && config.isInteractiveFishEnabled)
+                                        "$liveFpsSample FPS • Ocean Waves & Flying Fish • Tap Preview!"
+                                    else if (config.isVideoWallpaperEnabled)
+                                        "$liveFpsSample FPS • Video Live Wallpaper Active"
+                                    else
+                                        "$liveFpsSample FPS • 5-Plane 3D • Seed #${config.sceneSeed % 10000}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFFE0F7FA)
                                 )
                             }
                         }
+
+                        // Fullscreen Interactive Preview Launcher Button
+                        Button(
+                            onClick = { isFullScreenPreviewActive = true },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .testTag("open_fullscreen_preview_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xDD0D1525)),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.6f)),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Fullscreen,
+                                    contentDescription = "Full Screen",
+                                    tint = Color(0xFF00E5FF),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Full Screen",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF00E5FF)
+                                )
+                            }
+                        }
                     }
 
-                    // Live Interactive Simulation Toolbar
-                    Text(
-                        text = "Real-Time Sensor & State Simulation",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF8B9CB5)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                simulatedTiltX = if (simulatedTiltX == -0.85f) null else -0.85f
-                            },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (simulatedTiltX == -0.85f) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color.Transparent
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sim_tilt_left_btn")
+                    // Controls under preview (Context-aware: Fish controls in Ocean/Video mode, Sensors in 3D mode)
+                    if (config.isVideoWallpaperEnabled) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFF00E5FF).copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Tilt Left", fontSize = 11.sp, color = Color.White)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("🐟", fontSize = 18.sp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Interactive Fish Effect",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = if (config.isInteractiveFishEnabled)
+                                            "Tap preview or home screen to leap fish!"
+                                        else
+                                            "Paused. Switch ON to enable touch jumps.",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF80DEEA)
+                                    )
+                                }
+                                Switch(
+                                    checked = config.isInteractiveFishEnabled,
+                                    onCheckedChange = { onUpdateConfig(config.copy(isInteractiveFishEnabled = it)) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF)),
+                                    modifier = Modifier.testTag("preview_quick_fish_toggle")
+                                )
+                            }
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                simulatedTiltX = if (simulatedTiltX == 0.85f) null else 0.85f
-                            },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (simulatedTiltX == 0.85f) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color.Transparent
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sim_tilt_right_btn")
-                        ) {
-                            Text("Tilt Right", fontSize = 11.sp, color = Color.White)
+                        if (config.isInteractiveFishEnabled) {
+                            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Fish Leap Force & Frequency", fontSize = 12.sp, color = Color(0xFF8B9CB5))
+                                    Text(
+                                        when (config.fishIntensity) {
+                                            0.5f -> "Gentle (0.5x)"
+                                            1.5f -> "Dynamic (1.5x)"
+                                            2.0f -> "Hyper (2.0x)"
+                                            else -> "Normal (1.0x)"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF00E5FF)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(0.5f to "Gentle", 1.0f to "Normal", 1.5f to "Dynamic", 2.0f to "Hyper").forEach { (mult, label) ->
+                                        val isSelected = config.fishIntensity == mult
+                                        Surface(
+                                            color = if (isSelected) Color(0xFF00E5FF) else Color(0xFF131C2A),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E2C44)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { onUpdateConfig(config.copy(fishIntensity = mult)) }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.sp,
+                                                color = if (isSelected) Color.Black else Color.White,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    } else {
+                        // Live Interactive Simulation Toolbar
+                        Text(
+                            text = "Real-Time Sensor & State Simulation",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF8B9CB5)
+                        )
 
-                        OutlinedButton(
-                            onClick = {
-                                isChargingSimulated = !isChargingSimulated
-                            },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (isChargingSimulated) Color(0xFFFFD700).copy(alpha = 0.25f) else Color.Transparent
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .testTag("sim_charging_btn")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Bolt,
-                                contentDescription = null,
-                                tint = if (isChargingSimulated) Color(0xFFFFD700) else Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                if (isChargingSimulated) "Charging" else "Plug In",
-                                fontSize = 11.sp,
-                                color = if (isChargingSimulated) Color(0xFFFFD700) else Color.White
-                            )
+                            OutlinedButton(
+                                onClick = {
+                                    simulatedTiltX = if (simulatedTiltX == -0.85f) null else -0.85f
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (simulatedTiltX == -0.85f) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color.Transparent
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sim_tilt_left_btn")
+                            ) {
+                                Text("Tilt Left", fontSize = 11.sp, color = Color.White)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    simulatedTiltX = if (simulatedTiltX == 0.85f) null else 0.85f
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (simulatedTiltX == 0.85f) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color.Transparent
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sim_tilt_right_btn")
+                            ) {
+                                Text("Tilt Right", fontSize = 11.sp, color = Color.White)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    isChargingSimulated = !isChargingSimulated
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isChargingSimulated) Color(0xFFFFD700).copy(alpha = 0.25f) else Color.Transparent
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .testTag("sim_charging_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bolt,
+                                    contentDescription = null,
+                                    tint = if (isChargingSimulated) Color(0xFFFFD700) else Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (isChargingSimulated) "Charging" else "Plug In",
+                                    fontSize = 11.sp,
+                                    color = if (isChargingSimulated) Color(0xFFFFD700) else Color.White
+                                )
+                            }
                         }
                     }
 
@@ -373,6 +524,218 @@ fun LiveWallpaperScreen(
                             text = "Set as Live Wallpaper",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // 🌟 12 Realistic Physics Live Wallpapers Engine Gallery
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1424)),
+                border = androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFF00E5FF).copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("realistic_wallpapers_carousel_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("✨", fontSize = 16.sp)
+                            Text(
+                                text = "REALISTIC LIVE WALLPAPERS",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF00E5FF),
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF00E676).copy(alpha = 0.15f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00E676).copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "60 FPS ENGINE",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF00E676),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Physics-simulated continuous motion with inertia, turbulence, and touch ripples.",
+                        fontSize = 11.sp,
+                        color = Color(0xFF8B9CB5)
+                    )
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(WallpaperPresetManager.PRESETS) { preset ->
+                            val isSelected = config.style == preset.style
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.22f) else Color(0xFF141D30),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.2.dp,
+                                    if (isSelected) Color(0xFF00E5FF) else Color(0x33FFFFFF)
+                                ),
+                                modifier = Modifier
+                                    .clickable {
+                                        val updated = WallpaperPresetManager.applyPresetToConfig(preset, config)
+                                        onUpdateConfig(updated)
+                                    }
+                                    .testTag("preset_button_${preset.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(preset.emoji, fontSize = 18.sp)
+                                    Column {
+                                        Text(
+                                            text = preset.title,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) Color(0xFF00E5FF) else Color.White
+                                        )
+                                        Text(
+                                            text = preset.description.take(28) + "...",
+                                            fontSize = 9.sp,
+                                            color = Color(0xFF8B9CB5)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quick Feature Deck (Clock, AMOLED, Weather, Music)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Quick Clock toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (config.isClockWidgetEnabled) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color(0xFF101726),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (config.isClockWidgetEnabled) Color(0xFF00E5FF) else Color(0x33FFFFFF)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onUpdateConfig(config.copy(isClockWidgetEnabled = !config.isClockWidgetEnabled)) }
+                        .testTag("quick_clock_toggle_btn")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("⏱️", fontSize = 16.sp)
+                        Text(
+                            text = if (config.isClockWidgetEnabled) "Clock ON" else "Clock",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (config.isClockWidgetEnabled) Color(0xFF00E5FF) else Color(0xFF8B9CB5)
+                        )
+                    }
+                }
+
+                // Quick AMOLED toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (config.isAmoledBlackMode) Color(0xFF00E676).copy(alpha = 0.2f) else Color(0xFF101726),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (config.isAmoledBlackMode) Color(0xFF00E676) else Color(0x33FFFFFF)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onUpdateConfig(config.copy(isAmoledBlackMode = !config.isAmoledBlackMode)) }
+                        .testTag("quick_amoled_toggle_btn")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("🖤", fontSize = 16.sp)
+                        Text(
+                            text = if (config.isAmoledBlackMode) "AMOLED ON" else "AMOLED",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (config.isAmoledBlackMode) Color(0xFF00E676) else Color(0xFF8B9CB5)
+                        )
+                    }
+                }
+
+                // Quick Weather Cycle toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (config.isWeatherEnabled) Color(0xFFFFD700).copy(alpha = 0.2f) else Color(0xFF101726),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (config.isWeatherEnabled) Color(0xFFFFD700) else Color(0x33FFFFFF)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            val nextMode = when (config.weatherMode) {
+                                WeatherFxMode.OFF -> WeatherFxMode.RAIN_DROPLETS
+                                WeatherFxMode.RAIN_DROPLETS -> WeatherFxMode.THUNDERSTORM_LIGHTNING
+                                WeatherFxMode.THUNDERSTORM_LIGHTNING -> WeatherFxMode.SNOWFALL_MIST
+                                WeatherFxMode.SNOWFALL_MIST -> WeatherFxMode.OFF
+                                else -> WeatherFxMode.RAIN_DROPLETS
+                            }
+                            onUpdateConfig(config.copy(isWeatherEnabled = nextMode != WeatherFxMode.OFF, weatherMode = nextMode))
+                        }
+                        .testTag("quick_weather_toggle_btn")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(config.weatherMode.emoji, fontSize = 16.sp)
+                        Text(
+                            text = if (config.isWeatherEnabled) config.weatherMode.label.take(8) else "Weather",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (config.isWeatherEnabled) Color(0xFFFFD700) else Color(0xFF8B9CB5)
+                        )
+                    }
+                }
+
+                // Quick Music Beat Pulse toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (config.isMusicBeatSyncEnabled) Color(0xFFFF4081).copy(alpha = 0.2f) else Color(0xFF101726),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (config.isMusicBeatSyncEnabled) Color(0xFFFF4081) else Color(0x33FFFFFF)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onUpdateConfig(config.copy(isMusicBeatSyncEnabled = !config.isMusicBeatSyncEnabled)) }
+                        .testTag("quick_music_toggle_btn")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("🎵", fontSize = 16.sp)
+                        Text(
+                            text = if (config.isMusicBeatSyncEnabled) "Beat ON" else "Beat Sync",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (config.isMusicBeatSyncEnabled) Color(0xFFFF4081) else Color(0xFF8B9CB5)
                         )
                     }
                 }
@@ -423,41 +786,57 @@ fun LiveWallpaperScreen(
                     onDuplicateProfile = onDuplicateCustomProfile,
                     onToggleFavorite = onToggleFavoriteProfile
                 )
-                1 -> Objects3DAndDepthTab(
+                1 -> VideoLiveWallpaperTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                2 -> Parallax2Tab(
+                2 -> Objects3DAndDepthTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                3 -> CinematicEventsTab(
+                3 -> Parallax2Tab(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                4 -> ColorAndPalettesTab(
+                4 -> WeatherFxTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                5 -> TouchGravityTab(
+                5 -> GesturesAndShakeTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                6 -> MusicAudioVisualizerTab(
+                6 -> CinematicEventsTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig
                 )
-                7 -> SmartChargingSyncTab(
+                7 -> ColorAndPalettesTab(
+                    config = config,
+                    onUpdateConfig = onUpdateConfig
+                )
+                8 -> TouchGravityTab(
+                    config = config,
+                    onUpdateConfig = onUpdateConfig
+                )
+                9 -> MusicAudioVisualizerTab(
+                    config = config,
+                    onUpdateConfig = onUpdateConfig
+                )
+                10 -> SmartChargingSyncTab(
                     config = config,
                     onUpdateConfig = onUpdateConfig,
                     onTriggerCelebration = {
                         isFullChargeSimulated = true
                     }
                 )
-                8 -> PerformanceAndDiagnosticsTab(
+                11 -> PerformanceAndDiagnosticsTab(
                     config = config,
                     diagnostics = diagnostics,
                     liveFps = liveFpsSample,
+                    onUpdateConfig = onUpdateConfig
+                )
+                12 -> ClockAndAmoledTab(
+                    config = config,
                     onUpdateConfig = onUpdateConfig
                 )
             }
@@ -533,6 +912,641 @@ fun LiveWallpaperScreen(
             },
             containerColor = Color(0xFF141C2A)
         )
+    }
+}
+
+// ----------------------------------------------------
+// TAB 1: 🎥 VIDEO LIVE WALLPAPER
+// ----------------------------------------------------
+@Composable
+private fun VideoLiveWallpaperTab(
+    config: WallpaperConfig,
+    onUpdateConfig: (WallpaperConfig) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var selectedVideoInfo by remember(config.videoFilePath) {
+        mutableStateOf(
+            config.videoFilePath?.let { VideoWallpaperHelper.getVideoInfo(context, it, config.videoTitle) }
+                ?: VideoWallpaperHelper.getExistingVideoInfo(context)
+        )
+    }
+
+    // Photo/Video Picker launcher
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val info = VideoWallpaperHelper.saveVideoToInternalStorage(context, uri)
+            if (info != null) {
+                selectedVideoInfo = info
+                onUpdateConfig(
+                    config.copy(
+                        isVideoWallpaperEnabled = true,
+                        videoFilePath = info.filePath,
+                        videoTitle = info.title
+                    )
+                )
+                Toast.makeText(context, "Video loaded as Live Wallpaper!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Could not load video. Please try another.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Fallback file picker launcher
+    val fallbackPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val info = VideoWallpaperHelper.saveVideoToInternalStorage(context, uri)
+            if (info != null) {
+                selectedVideoInfo = info
+                onUpdateConfig(
+                    config.copy(
+                        isVideoWallpaperEnabled = true,
+                        videoFilePath = info.filePath,
+                        videoTitle = info.title
+                    )
+                )
+                Toast.makeText(context, "Video loaded as Live Wallpaper!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Status Card: Video Wallpaper Enable / Toggle
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (config.isVideoWallpaperEnabled) Color(0xFF0F2634) else Color(0xFF131A28)
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Video Live Wallpaper Mode",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = if (config.isVideoWallpaperEnabled)
+                                "Active: Video plays on Home & Lock screen"
+                            else
+                                "Disabled: 3D Procedural Engine is active",
+                            fontSize = 12.sp,
+                            color = if (config.isVideoWallpaperEnabled) Color(0xFF00E5FF) else Color(0xFF8B9CB5)
+                        )
+                    }
+
+                    Switch(
+                        checked = config.isVideoWallpaperEnabled,
+                        onCheckedChange = { isEnabled ->
+                            if (isEnabled && config.videoFilePath.isNullOrBlank() && selectedVideoInfo == null) {
+                                try {
+                                    videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                } catch (_: Exception) {
+                                    fallbackPickerLauncher.launch("video/*")
+                                }
+                            } else {
+                                onUpdateConfig(
+                                    config.copy(
+                                        isVideoWallpaperEnabled = isEnabled,
+                                        videoFilePath = if (isEnabled) (config.videoFilePath ?: selectedVideoInfo?.filePath) else config.videoFilePath
+                                    )
+                                )
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF00E5FF),
+                            checkedTrackColor = Color(0xFF005A69)
+                        ),
+                        modifier = Modifier.testTag("toggle_video_live_wallpaper")
+                    )
+                }
+
+                if (config.isVideoWallpaperEnabled && config.videoFilePath.isNullOrBlank()) {
+                    Text(
+                        text = "⚠️ No video selected yet. Tap 'Select Wallpaper Video' below to choose one!",
+                        fontSize = 12.sp,
+                        color = Color(0xFFFFB300)
+                    )
+                }
+            }
+        }
+
+        // Selected Video Details Card or Selector
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF131A28)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "Selected Video / चुनी गई वीडियो",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+
+                val currentInfo = selectedVideoInfo ?: config.videoFilePath?.let { VideoWallpaperHelper.getVideoInfo(context, it, config.videoTitle) }
+
+                if (currentInfo != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF0A101C), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0xFF1E2C44), RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = currentInfo.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF00E5FF),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = Color(0xFF00E676).copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "Ready",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF00E676),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (currentInfo.durationMs > 0) {
+                                Text(
+                                    text = "⏱ ${VideoWallpaperHelper.formatDuration(currentInfo.durationMs)}",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF8B9CB5)
+                                )
+                            }
+                            Text(
+                                text = "📐 ${currentInfo.width}x${currentInfo.height}",
+                                fontSize = 12.sp,
+                                color = Color(0xFF8B9CB5)
+                            )
+                            if (currentInfo.sizeBytes > 0) {
+                                Text(
+                                    text = "💾 ${VideoWallpaperHelper.formatFileSize(currentInfo.sizeBytes)}",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF8B9CB5)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                } catch (_: Exception) {
+                                    fallbackPickerLauncher.launch("video/*")
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Change Video", fontSize = 12.sp, color = Color(0xFF00E5FF))
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                selectedVideoInfo = null
+                                onUpdateConfig(
+                                    config.copy(
+                                        isVideoWallpaperEnabled = false,
+                                        videoFilePath = null
+                                    )
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF5252))
+                        ) {
+                            Text("Remove", fontSize = 12.sp, color = Color(0xFFFF5252))
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF0A101C), RoundedCornerShape(14.dp))
+                            .border(1.dp, Color(0xFF1E2C44), RoundedCornerShape(14.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "No Video Selected / कोई वीडियो नहीं चुनी गई",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF8B9CB5)
+                        )
+                        Text(
+                            text = "Select any MP4, MKV or WebM video to use as your live background.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF637381),
+                            textAlign = TextAlign.Center
+                        )
+
+                        Button(
+                            onClick = {
+                                try {
+                                    videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                } catch (_: Exception) {
+                                    fallbackPickerLauncher.launch("video/*")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF00E5FF),
+                                contentColor = Color.Black
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("choose_video_button")
+                        ) {
+                            Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Select Wallpaper Video", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Video Settings Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF131A28)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "Playback & Display Settings",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+
+                // Mute Sound
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Mute Video Audio (साइलेंट रखें)", fontSize = 14.sp, color = Color.White)
+                        Text("Recommended for battery & quiet home screen", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                    }
+                    Switch(
+                        checked = config.isVideoAudioMuted,
+                        onCheckedChange = { isMuted ->
+                            onUpdateConfig(config.copy(isVideoAudioMuted = isMuted))
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF))
+                    )
+                }
+
+                // Seamless Looping
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Seamless Looping (लगातार लूप)", fontSize = 14.sp, color = Color.White)
+                        Text("Auto-restarts video when finished", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                    }
+                    Switch(
+                        checked = config.isVideoLooping,
+                        onCheckedChange = { isLoop ->
+                            onUpdateConfig(config.copy(isVideoLooping = isLoop))
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF))
+                    )
+                }
+
+                // Scaling Mode
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Screen Scaling Mode (स्क्रीन फिट मोड)", fontSize = 13.sp, color = Color(0xFF8B9CB5))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        VideoScaleMode.entries.forEach { mode ->
+                            val isSelected = config.videoScalingMode == mode
+                            OutlinedButton(
+                                onClick = { onUpdateConfig(config.copy(videoScalingMode = mode)) },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color.Transparent
+                                ),
+                                border = if (isSelected) ButtonDefaults.outlinedButtonBorder.copy(brush = Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFF7C4DFF)))) else null,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    fontSize = 11.sp,
+                                    color = if (isSelected) Color(0xFF00E5FF) else Color.White,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Playback Speed Multiplier
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Playback Speed", fontSize = 13.sp, color = Color(0xFF8B9CB5))
+                        Text("${config.videoSpeedMultiplier}x", fontSize = 13.sp, color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                            val isSelected = config.videoSpeedMultiplier == speed
+                            Surface(
+                                color = if (isSelected) Color(0xFF00E5FF) else Color(0xFF1B2435),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onUpdateConfig(config.copy(videoSpeedMultiplier = speed)) }
+                            ) {
+                                Text(
+                                    text = "${speed}x",
+                                    fontSize = 11.sp,
+                                    color = if (isSelected) Color.Black else Color.White,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Instructions Card for User Video
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101826)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(imageVector = Icons.Default.Info, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(18.dp))
+                    Text("How to add your video / वीडियो कैसे लगाएं", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                Text(
+                    text = "• आप चैट में अपनी वीडियो भेज सकते हैं या फाइल अपलोड कर सकते हैं, हम उसे ऐप में एम्बेड कर देंगे।\n• या आप सीधे ऊपर 'Select Wallpaper Video' पर क्लिक करके अपने फोन से कोई भी वीडियो लाइव वॉलपेपर बना सकते हैं।\n• 'Set as Live Wallpaper' दबाने पर फोन के होम और लॉक स्क्रीन पर यही वीडियो लूप होगी।",
+                    fontSize = 12.sp,
+                    color = Color(0xFFB0BEC5),
+                    lineHeight = 18.sp
+                )
+            }
+        }
+
+        // Apply System Live Wallpaper button
+        Button(
+            onClick = { applySystemLiveWallpaper(context) },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF), contentColor = Color.Black),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("video_apply_wallpaper_button")
+        ) {
+            Icon(imageVector = Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Apply as Phone Live Wallpaper", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+
+        // Card: 🌊 Ocean Waves Preset
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0C1B2A)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.5f)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("🌊", fontSize = 20.sp)
+                        Column {
+                            Text(
+                                text = "Uploaded Ocean Live Background",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Original 9:16 vertical ocean waves video",
+                                fontSize = 11.sp,
+                                color = Color(0xFF80DEEA)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            onUpdateConfig(
+                                config.copy(
+                                    isVideoWallpaperEnabled = true,
+                                    videoFilePath = com.example.wallpaper.util.VideoWallpaperHelper.getOceanVideoPath(context),
+                                    videoTitle = "Interactive Ocean Waves & Flying Fish",
+                                    isVideoLooping = true,
+                                    isVideoAudioMuted = true,
+                                    isInteractiveFishEnabled = true
+                                )
+                            )
+                            Toast.makeText(context, "Ocean Live Wallpaper selected!", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF00E5FF),
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("use_ocean_bg_btn")
+                    ) {
+                        Text("Active Preset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Card: 🐟 Interactive Flying Fish Engine Settings
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF131A28)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.3f)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("🐟", fontSize = 18.sp)
+                            Text(
+                                text = "Interactive Fish Leaps on Tap",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                        Text(
+                            text = "Detects Home Screen & Preview taps to spawn leaping fish, splash droplets & water ripple waves",
+                            fontSize = 11.sp,
+                            color = Color(0xFF8B9CB5)
+                        )
+                    }
+                    Switch(
+                        checked = config.isInteractiveFishEnabled,
+                        onCheckedChange = { isEnabled ->
+                            onUpdateConfig(config.copy(isInteractiveFishEnabled = isEnabled))
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF)),
+                        modifier = Modifier.testTag("toggle_interactive_fish")
+                    )
+                }
+
+                if (config.isInteractiveFishEnabled) {
+                    // Fish Leap Intensity / Force
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Fish Leap Force & Height", fontSize = 13.sp, color = Color(0xFF8B9CB5))
+                            Text(
+                                when (config.fishIntensity) {
+                                    0.5f -> "Gentle (0.5x)"
+                                    1.5f -> "Dynamic (1.5x)"
+                                    2.0f -> "Hyper Leaps (2.0x)"
+                                    else -> "Balanced (1.0x)"
+                                },
+                                fontSize = 13.sp,
+                                color = Color(0xFF00E5FF),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(0.5f to "Gentle", 1.0f to "Standard", 1.5f to "Dynamic", 2.0f to "Hyper").forEach { (speed, label) ->
+                                val isSelected = config.fishIntensity == speed
+                                Surface(
+                                    color = if (isSelected) Color(0xFF00E5FF) else Color(0xFF1B2435),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onUpdateConfig(config.copy(fishIntensity = speed)) }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        color = if (isSelected) Color.Black else Color.White,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Ambient Auto-jump Switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Ambient Fish Leaps (स्वतः कूदने वाली मछली)", fontSize = 13.sp, color = Color.White)
+                            Text("Periodically leaps out even without home screen taps", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                        }
+                        Switch(
+                            checked = config.isAutoFishAmbientEnabled,
+                            onCheckedChange = { isAmbient ->
+                                onUpdateConfig(config.copy(isAutoFishAmbientEnabled = isAmbient))
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF))
+                        )
+                    }
+
+                    // Visual Feature Info
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF0A1220), RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "✨ Realistic Ocean Physics Features:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF80DEEA)
+                        )
+                        Text(
+                            text = "• Translucent fin flutter reacting to velocity & angle\n• Multi-colored species (Ocean Cyan, Electric Gold, Coral Orange)\n• Real-time splash droplets with gravity & drag\n• Expanding ripple rings fading into ocean waves",
+                            fontSize = 11.sp,
+                            color = Color(0xFFB0BEC5),
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1032,6 +2046,273 @@ private fun Parallax2Tab(
                         Text("Calibrate Center", fontSize = 12.sp, color = Color(0xFF00E5FF))
                     }
                 }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// TAB: DYNAMIC WEATHER FX
+// ----------------------------------------------------
+@Composable
+private fun WeatherFxTab(
+    config: WallpaperConfig,
+    onUpdateConfig: (WallpaperConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Master Weather Toggle
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Dynamic Weather FX", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Rain splashes, thunder flash, snow drift, day/night cycle", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                }
+                Switch(
+                    checked = config.isWeatherEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(isWeatherEnabled = it)) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF), checkedTrackColor = Color(0xFF005B66))
+                )
+            }
+        }
+
+        // Weather Condition Selector
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Atmospheric Weather Condition", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+
+                WeatherFxMode.entries.chunked(2).forEach { rowModes ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowModes.forEach { mode ->
+                            val isSelected = config.weatherMode == mode
+                            OutlinedButton(
+                                onClick = { onUpdateConfig(config.copy(weatherMode = mode)) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color.Transparent
+                                ),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isSelected) Color(0xFF00E5FF) else Color(0xFF1F2B3E)
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(mode.emoji, fontSize = 18.sp)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        mode.label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) Color(0xFF00E5FF) else Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Atmospheric Day/Night Lighting Cycle
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Day / Night Cycle Tinting", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Adjusts sky lighting hue based on local time of day", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                }
+                Switch(
+                    checked = config.isDayNightShiftEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(isDayNightShiftEnabled = it)) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF), checkedTrackColor = Color(0xFF005B66))
+                )
+            }
+        }
+
+        // Particle Density Slider
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Weather Precipitation Intensity", fontSize = 13.sp, color = Color.White)
+                    Text("${(config.weatherIntensity * 100).toInt()}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00E5FF))
+                }
+                Slider(
+                    value = config.weatherIntensity,
+                    onValueChange = { onUpdateConfig(config.copy(weatherIntensity = it)) },
+                    valueRange = 0.1f..1.0f,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFF00E5FF), activeTrackColor = Color(0xFF00E5FF))
+                )
+
+                // Particle Speed Slider
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Atmospheric Wind Force", fontSize = 13.sp, color = Color.White)
+                    Text("${String.format("%.1f", config.weatherWindForce * 10f)} m/s", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00E5FF))
+                }
+                Slider(
+                    value = config.weatherWindForce,
+                    onValueChange = { onUpdateConfig(config.copy(weatherWindForce = it)) },
+                    valueRange = 0.0f..1.0f,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFF00E5FF), activeTrackColor = Color(0xFF00E5FF))
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// TAB: GESTURES & SHAKE DETECTOR
+// ----------------------------------------------------
+@Composable
+private fun GesturesAndShakeTab(
+    config: WallpaperConfig,
+    onUpdateConfig: (WallpaperConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Master Gestures Toggle
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Enable Double Tap & Shake", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Interact with live wallpaper via physical screen & device gestures", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                }
+                Switch(
+                    checked = config.isDoubleTapGestureEnabled && config.isShakeGestureEnabled,
+                    onCheckedChange = { onUpdateConfig(config.copy(isDoubleTapGestureEnabled = it, isShakeGestureEnabled = it)) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF00E5FF), checkedTrackColor = Color(0xFF005B66))
+                )
+            }
+        }
+
+        // Double-Tap Action
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Double-Tap Screen Action", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+
+                WallpaperDoubleTapAction.entries.forEach { action ->
+                    val isSelected = config.doubleTapAction == action
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) Color(0xFF16253B) else Color.Transparent)
+                            .clickable { onUpdateConfig(config.copy(doubleTapAction = action)) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(action.emoji, fontSize = 16.sp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(action.label, fontSize = 12.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.White)
+                        }
+                        if (isSelected) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Shake Action
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Device Shake Action (Accelerometer)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+
+                WallpaperShakeAction.entries.forEach { action ->
+                    val isSelected = config.shakeAction == action
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) Color(0xFF16253B) else Color.Transparent)
+                            .clickable { onUpdateConfig(config.copy(shakeAction = action)) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(action.emoji, fontSize = 16.sp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(action.label, fontSize = 12.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.White)
+                        }
+                        if (isSelected) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Motion & Gesture Tilt Sensitivity
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Gesture & Tilt Sensitivity", fontSize = 13.sp, color = Color.White)
+                    Text("${(config.photoTiltSensitivity * 100).toInt()}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00E5FF))
+                }
+                Slider(
+                    value = config.photoTiltSensitivity,
+                    onValueChange = { onUpdateConfig(config.copy(photoTiltSensitivity = it)) },
+                    valueRange = 0.3f..2.0f,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFF00E5FF), activeTrackColor = Color(0xFF00E5FF))
+                )
             }
         }
     }
@@ -1710,6 +2991,140 @@ private fun PerformanceAndDiagnosticsTab(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Privacy & Security:", fontSize = 12.sp, color = Color(0xFF8B9CB5))
                     Text("100% Local On-Device (0 Data Sent)", fontSize = 12.sp, color = Color(0xFF00E676))
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// TAB 12: ⏱️ 3D CLOCK & AMOLED MODE
+// ----------------------------------------------------
+@Composable
+private fun ClockAndAmoledTab(
+    config: WallpaperConfig,
+    onUpdateConfig: (WallpaperConfig) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // 📱 3D Clock & Date Widget Overlay
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Floating 3D Clock Widget", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("3D depth clock overlay that tilts with phone gyro", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                    }
+                    Switch(
+                        checked = config.isClockWidgetEnabled,
+                        onCheckedChange = { onUpdateConfig(config.copy(isClockWidgetEnabled = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF00E5FF),
+                            checkedTrackColor = Color(0xFF00E5FF).copy(alpha = 0.35f)
+                        )
+                    )
+                }
+
+                if (config.isClockWidgetEnabled) {
+                    Text("Widget Aesthetic Style", fontSize = 12.sp, color = Color(0xFF8B9CB5))
+                    ClockWidgetStyle.values().filter { it != ClockWidgetStyle.OFF }.forEach { style ->
+                        val isSelected = config.clockWidgetStyle == style
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) Color(0xFF16253B) else Color.Transparent)
+                                .border(
+                                    1.dp,
+                                    if (isSelected) Color(0xFF00E5FF) else Color(0xFF1C2638),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onUpdateConfig(config.copy(clockWidgetStyle = style)) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(style.emoji, fontSize = 18.sp)
+                                Text(style.label, fontSize = 13.sp, color = if (isSelected) Color(0xFF00E5FF) else Color.White)
+                            }
+                            if (isSelected) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 🔋 AMOLED Deep True-Black Mode
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("🖤", fontSize = 16.sp)
+                            Text("AMOLED Deep Black Mode", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Text("Turns background pixels pure black (#000000) to maximize battery savings on OLED displays", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                    }
+                    Switch(
+                        checked = config.isAmoledBlackMode,
+                        onCheckedChange = { onUpdateConfig(config.copy(isAmoledBlackMode = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF00E676),
+                            checkedTrackColor = Color(0xFF00E676).copy(alpha = 0.35f)
+                        )
+                    )
+                }
+            }
+        }
+
+        // 🎵 Dynamic Music Beat Response
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1522)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2B3E)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("🎵", fontSize = 16.sp)
+                            Text("Music Beat Pulse", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Text("Live wallpaper particles & waves pulse dynamically to sound rhythm", fontSize = 11.sp, color = Color(0xFF8B9CB5))
+                    }
+                    Switch(
+                        checked = config.isMusicBeatSyncEnabled,
+                        onCheckedChange = { onUpdateConfig(config.copy(isMusicBeatSyncEnabled = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF00E5FF),
+                            checkedTrackColor = Color(0xFF00E5FF).copy(alpha = 0.35f)
+                        )
+                    )
                 }
             }
         }

@@ -23,6 +23,7 @@ import com.example.model.ChargingPlugType
 import com.example.model.ChargingSessionPhase
 import com.example.model.ChargingSessionState
 import com.example.model.ChargingSessionSummary
+import com.example.model.ChargingSoundTheme
 import com.example.model.ChargingSpeedTier
 import com.example.model.ChargingStartBehavior
 import com.example.model.ChargingStateMachinePhase
@@ -473,6 +474,13 @@ class ChargingManager private constructor(private val context: Context) {
         _stateMachinePhase.value = ChargingStateMachinePhase.CONNECTED
         _connectionBurstTrigger.value = true
 
+        if (_chargingConfig.value.isSoundAlertsEnabled) {
+            ChargingAudioEngine.getInstance(context).playChargingPlugSound(
+                _chargingConfig.value.soundTheme,
+                _chargingConfig.value.soundVolumePercent
+            )
+        }
+
         evaluatePriorityAndRules()
         startChargingAnimation()
     }
@@ -775,6 +783,9 @@ class ChargingManager private constructor(private val context: Context) {
 
     fun triggerFullBatteryCelebration() {
         _fullBatteryCelebrationTrigger.value = true
+        if (_chargingConfig.value.isSoundAlertsEnabled && _chargingConfig.value.isBatteryFullAlarmEnabled) {
+            ChargingAudioEngine.getInstance(context).playFullBatteryAlert(_chargingConfig.value.soundVolumePercent)
+        }
         scope.launch {
             delay(4000)
             _fullBatteryCelebrationTrigger.value = false
@@ -903,5 +914,20 @@ class ChargingManager private constructor(private val context: Context) {
 
     fun testHighTempNotification() {
         notificationManager.notifyHighTemperature(42.5f, _smartNotificationConfig.value.copy(cooldownMinutes = 0))
+        if (_chargingConfig.value.isSoundAlertsEnabled && _chargingConfig.value.isHighTempVoiceWarningEnabled) {
+            ChargingAudioEngine.getInstance(context).playHighTempWarning(_chargingConfig.value.soundVolumePercent)
+        }
+    }
+
+    fun playTestChargingSound(theme: ChargingSoundTheme) {
+        ChargingAudioEngine.getInstance(context).playChargingPlugSound(theme, _chargingConfig.value.soundVolumePercent)
+    }
+
+    fun playTestFullBatteryAlarm() {
+        ChargingAudioEngine.getInstance(context).playFullBatteryAlert(_chargingConfig.value.soundVolumePercent)
+    }
+
+    fun playTestHighTempWarning() {
+        ChargingAudioEngine.getInstance(context).playHighTempWarning(_chargingConfig.value.soundVolumePercent)
     }
 }

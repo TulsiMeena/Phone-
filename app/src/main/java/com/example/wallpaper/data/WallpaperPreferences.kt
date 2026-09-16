@@ -249,7 +249,22 @@ class WallpaperPreferences private constructor(context: Context) {
             isReducedMotion = prefs.getBoolean(KEY_REDUCED_MOTION, false),
             isReducedFlashing = prefs.getBoolean(KEY_REDUCED_FLASHING, false),
             calibrationOffsetX = prefs.getFloat(KEY_CALIB_X, 0f),
-            calibrationOffsetY = prefs.getFloat(KEY_CALIB_Y, 0f)
+            calibrationOffsetY = prefs.getFloat(KEY_CALIB_Y, 0f),
+            isVideoWallpaperEnabled = prefs.getBoolean(KEY_IS_VIDEO_WALLPAPER_ENABLED, true),
+            videoFilePath = prefs.getString(KEY_VIDEO_FILE_PATH, "ocean_preset"),
+            videoTitle = prefs.getString(KEY_VIDEO_TITLE, "Interactive Ocean Waves & Flying Fish") ?: "Interactive Ocean Waves & Flying Fish",
+            isVideoAudioMuted = prefs.getBoolean(KEY_VIDEO_AUDIO_MUTED, true),
+            isVideoLooping = prefs.getBoolean(KEY_VIDEO_LOOPING, true),
+            videoScalingMode = try {
+                com.example.wallpaper.model.VideoScaleMode.valueOf(prefs.getString(KEY_VIDEO_SCALE_MODE, com.example.wallpaper.model.VideoScaleMode.CROP_TO_FIT.name) ?: com.example.wallpaper.model.VideoScaleMode.CROP_TO_FIT.name)
+            } catch (_: Exception) {
+                com.example.wallpaper.model.VideoScaleMode.CROP_TO_FIT
+            },
+            videoSpeedMultiplier = prefs.getFloat(KEY_VIDEO_SPEED, 1.0f),
+            isVideoEdgeOverlayEnabled = prefs.getBoolean(KEY_VIDEO_EDGE_OVERLAY, true),
+            isInteractiveFishEnabled = prefs.getBoolean(KEY_INTERACTIVE_FISH_ENABLED, true),
+            fishIntensity = prefs.getFloat(KEY_FISH_INTENSITY, 1.0f),
+            isAutoFishAmbientEnabled = prefs.getBoolean(KEY_AUTO_FISH_AMBIENT, false)
         )
     }
 
@@ -305,6 +320,17 @@ class WallpaperPreferences private constructor(context: Context) {
                 .putBoolean(KEY_REDUCED_FLASHING, config.isReducedFlashing)
                 .putFloat(KEY_CALIB_X, config.calibrationOffsetX)
                 .putFloat(KEY_CALIB_Y, config.calibrationOffsetY)
+                .putBoolean(KEY_IS_VIDEO_WALLPAPER_ENABLED, config.isVideoWallpaperEnabled)
+                .putString(KEY_VIDEO_FILE_PATH, config.videoFilePath)
+                .putString(KEY_VIDEO_TITLE, config.videoTitle)
+                .putBoolean(KEY_VIDEO_AUDIO_MUTED, config.isVideoAudioMuted)
+                .putBoolean(KEY_VIDEO_LOOPING, config.isVideoLooping)
+                .putString(KEY_VIDEO_SCALE_MODE, config.videoScalingMode.name)
+                .putFloat(KEY_VIDEO_SPEED, config.videoSpeedMultiplier)
+                .putBoolean(KEY_VIDEO_EDGE_OVERLAY, config.isVideoEdgeOverlayEnabled)
+                .putBoolean(KEY_INTERACTIVE_FISH_ENABLED, config.isInteractiveFishEnabled)
+                .putFloat(KEY_FISH_INTENSITY, config.fishIntensity)
+                .putBoolean(KEY_AUTO_FISH_AMBIENT, config.isAutoFishAmbientEnabled)
                 .apply()
         }
     }
@@ -588,6 +614,17 @@ class WallpaperPreferences private constructor(context: Context) {
         private const val KEY_CUSTOM_PROFILES = "key_custom_profiles"
         private const val KEY_COLOR_PALETTES = "key_color_palettes"
         private const val KEY_RECENTLY_USED = "key_recently_used"
+        private const val KEY_IS_VIDEO_WALLPAPER_ENABLED = "key_is_video_wallpaper_enabled"
+        private const val KEY_VIDEO_FILE_PATH = "key_video_file_path"
+        private const val KEY_VIDEO_TITLE = "key_video_title"
+        private const val KEY_VIDEO_AUDIO_MUTED = "key_video_audio_muted"
+        private const val KEY_VIDEO_LOOPING = "key_video_looping"
+        private const val KEY_VIDEO_SCALE_MODE = "key_video_scale_mode"
+        private const val KEY_VIDEO_SPEED = "key_video_speed"
+        private const val KEY_VIDEO_EDGE_OVERLAY = "key_video_edge_overlay"
+        private const val KEY_INTERACTIVE_FISH_ENABLED = "key_interactive_fish_enabled"
+        private const val KEY_FISH_INTENSITY = "key_fish_intensity"
+        private const val KEY_AUTO_FISH_AMBIENT = "key_auto_fish_ambient"
 
         @Volatile
         private var instance: WallpaperPreferences? = null

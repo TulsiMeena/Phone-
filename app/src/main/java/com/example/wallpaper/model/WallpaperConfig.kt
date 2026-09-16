@@ -273,6 +273,11 @@ enum class WallpaperTouchIntensity(val label: String, val factor: Float) {
     ONE_HUNDRED("100%", 1.0f)
 }
 
+enum class VideoScaleMode(val label: String, val description: String) {
+    CROP_TO_FIT("Crop to Fit (Default)", "Fills entire screen seamlessly by cropping borders"),
+    FIT_CENTER("Fit Center", "Preserves entire video aspect ratio without cropping")
+}
+
 enum class WallpaperDepthOfField(val label: String, val blurSigma: Float) {
     OFF("OFF", 0f),
     SUBTLE("Subtle (Default)", 2.5f),
@@ -348,6 +353,43 @@ enum class AudioColorSyncMode(val label: String) {
     ELECTRIC_NEON("Hyper Electric Neon Glow")
 }
 
+enum class WeatherFxMode(val label: String, val description: String, val emoji: String) {
+    OFF("Clear Sky", "No atmospheric weather simulation", "☀️"),
+    RAIN_DROPLETS("Glass Rain Droplets", "Water droplets slide down with gravity physics and splash rings", "🌧️"),
+    THUNDERSTORM_LIGHTNING("Thunderstorm & Lightning", "Dynamic electrical storm with high-voltage sky branching", "⛈️"),
+    SNOWFALL_MIST("Snowfall & Drift Mist", "Soft drifting 6-point snowflakes reacting to device tilt", "❄️"),
+    DAY_NIGHT_CYCLE("Dynamic Day & Night", "Auto-transitions from Dawn gold to Twilight purple and Midnight indigo", "🌗")
+}
+
+enum class PhotoParallaxPreset(val title: String, val category: String, val emoji: String, val baseColorHex: Long) {
+    CYBERPUNK_SKYLINE("Cyberpunk Skyline", "Cityscape", "🏙️", 0xFF00E5FF),
+    CYBER_SAMURAI("Neon Ronin", "Character", "⚔️", 0xFFFF007F),
+    SPACE_EXPLORER("Galactic Astronaut", "Sci-Fi", "👨‍🚀", 0xFF7C4DFF),
+    HYPERCAR_NEON("Apex Hypercar", "Automotive", "🏎️", 0xFFFFD700),
+    PRISMATIC_CRYSTAL("Prism Monolith", "Abstract", "💎", 0xFF00E676)
+}
+
+enum class WallpaperDoubleTapAction(val label: String, val description: String, val emoji: String) {
+    CYCLE_PALETTE("Cycle Color Palette", "Instantly transitions to the next neon theme", "🎨"),
+    SHOCKWAVE_BURST("Trigger Shockwave", "Blasts an energy ripple across the screen", "💥"),
+    TOGGLE_GLOW_BOOST("Toggle Hyper Glow", "Switches between standard and ultra bloom", "✨"),
+    RANDOMIZE_SEED("Re-roll Procedural Seed", "Generates an entirely fresh universe layout", "🎲")
+}
+
+enum class WallpaperShakeAction(val label: String, val description: String, val emoji: String) {
+    SHOCKWAVE_BLAST("Energy Shockwave Blast", "Fires a massive chromatic shockwave", "🌊"),
+    LIGHTNING_STORM("Trigger Lightning Flash", "Forces a high-voltage sky thunderstorm flash", "⚡"),
+    CYCLE_WEATHER("Toggle Weather State", "Cycles through rain, storm, snow, and clear skies", "🌦️")
+}
+
+enum class ClockWidgetStyle(val label: String, val emoji: String) {
+    CYBER_MINIMAL("Cyber Minimal", "⏱️"),
+    FUTURISTIC_DIGITAL("Futuristic Digital", "📟"),
+    ELEGANT_ANALOG("Elegant Analog 3D", "🕒"),
+    NEON_GLOW("Neon Bloom", "✨"),
+    OFF("Hidden", "🚫")
+}
+
 data class WallpaperConfig(
     val style: WallpaperStyle = WallpaperStyle.NEON_AURORA_DEPTH,
     val sceneSeed: Long = 133742L,
@@ -409,6 +451,48 @@ data class WallpaperConfig(
     val audioBarCount: Int = 24,
     val isAudioBassPulseEnabled: Boolean = true,
     val simulatedAudioIntensity: Float = 0.75f,
+    // 🌦️ Dynamic Weather FX
+    val isWeatherEnabled: Boolean = true,
+    val weatherMode: WeatherFxMode = WeatherFxMode.RAIN_DROPLETS,
+    val weatherIntensity: Float = 0.85f,
+    val weatherWindForce: Float = 0.35f,
+    val weatherLightningFrequency: Float = 0.5f,
+    val isDayNightShiftEnabled: Boolean = true,
+    val simulatedHourOfDay: Float = 14.0f,
+    // 🖼️ 3D Parallax Photo Creator
+    val isPhotoParallaxEnabled: Boolean = false,
+    val photoPreset: PhotoParallaxPreset = PhotoParallaxPreset.CYBERPUNK_SKYLINE,
+    val photoSubjectDepth: Float = 0.70f,
+    val isPhotoNeonEdgeGlowEnabled: Boolean = true,
+    val photoNeonEdgeColorHex: Long = 0xFF00E5FF,
+    val photoTiltSensitivity: Float = 1.0f,
+    // 👆 Double Tap & Shake Gestures
+    val isDoubleTapGestureEnabled: Boolean = true,
+    val doubleTapAction: WallpaperDoubleTapAction = WallpaperDoubleTapAction.CYCLE_PALETTE,
+    val isShakeGestureEnabled: Boolean = true,
+    val shakeAction: WallpaperShakeAction = WallpaperShakeAction.SHOCKWAVE_BLAST,
+    // 🎥 Custom Video Live Wallpaper
+    val isVideoWallpaperEnabled: Boolean = true,
+    val videoFilePath: String? = "ocean_preset",
+    val videoTitle: String = "Interactive Ocean Waves & Flying Fish",
+    val isVideoAudioMuted: Boolean = true,
+    val isVideoLooping: Boolean = true,
+    val videoScalingMode: VideoScaleMode = VideoScaleMode.CROP_TO_FIT,
+    val videoSpeedMultiplier: Float = 1.0f,
+    val isVideoEdgeOverlayEnabled: Boolean = true,
+    // 🐟 Interactive Ocean Live Wallpaper (Flying Fish & Water Splash Engine)
+    val isInteractiveFishEnabled: Boolean = true,
+    val fishIntensity: Float = 1.0f,
+    val isAutoFishAmbientEnabled: Boolean = false,
+    // 📱 Floating 3D Clock & System Widget Overlay
+    val isClockWidgetEnabled: Boolean = false,
+    val clockWidgetStyle: ClockWidgetStyle = ClockWidgetStyle.CYBER_MINIMAL,
+    // 🔋 AMOLED Pure Black Battery Saver Mode
+    val isAmoledBlackMode: Boolean = false,
+    // 🎵 Dynamic Music Beat Response
+    val isMusicBeatSyncEnabled: Boolean = true,
+    // 👆 Swipe Particle Trail Color
+    val swipeTrailColorHex: Long = 0xFF00E5FF,
     val layers: List<LayerItem> = listOf(
         LayerItem(LayerType.BACKGROUND_ATMOSPHERE, isEnabled = true, opacity = 1.0f),
         LayerItem(LayerType.NEBULA_FLUID, isEnabled = true, opacity = 1.0f),
