@@ -199,9 +199,17 @@ fun CircularLauncherScreen(
 
     // Fullscreen interactive mode state
     var isFullscreenMode by remember { mutableStateOf(false) }
+    var showSetDefaultDialog by remember { mutableStateOf(false) }
 
     val glowColor = remember(config.glowTintHex) { Color(config.glowTintHex) }
     val backgroundColor = if (config.isAmoledBlackMode) Color(0xFF000000) else Color(0xFF090D14)
+
+    if (showSetDefaultDialog) {
+        SetDefaultLauncherDialog(
+            glowColor = glowColor,
+            onDismiss = { showSetDefaultDialog = false }
+        )
+    }
 
     // Haptic pulse helper
     val triggerHaptic = {
@@ -252,24 +260,7 @@ fun CircularLauncherScreen(
                         context.startActivity(homeIntent)
                     },
                     onSetDefaultHome = {
-                        try {
-                            val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                            }
-                            context.startActivity(intent)
-                        } catch (_: Exception) {
-                            try {
-                                val intent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                                val intent = Intent(context, HomeLauncherActivity::class.java).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                context.startActivity(intent)
-                            }
-                        }
+                        showSetDefaultDialog = true
                     },
                     onToggleFloatingOverlay = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {

@@ -43,11 +43,13 @@
         <activity
             android:name=".launcher.ui.HomeLauncherActivity"
             android:exported="true"
-            android:label="3D Circular Home"
+            android:label="3D Circular Home Launcher"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
+            android:clearTaskOnLaunch="true"
+            android:resumeWhilePausing="true"
             android:theme="@style/Theme.Launcher.Wallpaper">
-            <intent-filter>
+            <intent-filter android:priority="1">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />

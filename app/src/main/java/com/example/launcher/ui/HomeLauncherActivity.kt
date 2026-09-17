@@ -11,7 +11,9 @@ import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -93,7 +95,9 @@ import com.example.launcher.model.AppCategory
 import com.example.launcher.model.AppLauncherItem
 import com.example.launcher.model.CircularLauncherConfig
 import com.example.launcher.model.LauncherLayoutMode
+import com.example.launcher.ui.SetDefaultLauncherDialog
 import com.example.launcher.util.AppIconHelper
+import com.example.launcher.util.DefaultLauncherHelper
 import com.example.launcher.util.InstalledAppsLoader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -124,18 +128,7 @@ class HomeLauncherActivity : ComponentActivity() {
                     startActivity(intent)
                 },
                 onChangeDefaultHome = {
-                    try {
-                        val homeIntent = Intent(Settings.ACTION_HOME_SETTINGS)
-                        startActivity(homeIntent)
-                    } catch (_: Exception) {
-                        try {
-                            val manageAppsIntent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-                            startActivity(manageAppsIntent)
-                        } catch (_: Exception) {
-                            val generalSettings = Intent(Settings.ACTION_SETTINGS)
-                            startActivity(generalSettings)
-                        }
-                    }
+                    DefaultLauncherHelper.launchSetDefaultHomeFlow(this@HomeLauncherActivity)
                 }
             )
         }
@@ -350,6 +343,48 @@ fun HomeScreenLauncherContent(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.shadow(8.dp, spotColor = Color.Black)
                 )
+
+                // Prompt pill to set default home if not yet set
+                val isDefaultHome = remember { mutableStateOf(DefaultLauncherHelper.isDefaultHome(context)) }
+                val roleLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) {
+                    isDefaultHome.value = DefaultLauncherHelper.isDefaultHome(context)
+                }
+
+                LaunchedEffect(Unit) {
+                    isDefaultHome.value = DefaultLauncherHelper.isDefaultHome(context)
+                }
+
+                if (!isDefaultHome.value) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xB21A2333),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.8f)),
+                        modifier = Modifier.clickable {
+                            triggerHaptic()
+                            val handled = DefaultLauncherHelper.launchSetDefaultHome(context, roleLauncher)
+                            if (!handled) {
+                                isSettingsDialogOpen = true
+                            }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("⚡", fontSize = 12.sp)
+                            Text(
+                                text = "📱 Tap to Set as Default Home (डिफ़ॉल्ट बनाएं)",
+                                color = Color(0xFFFFD54F),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             // 2. Middle Section: Floating 3D / Circular App Wheel (Directly on Wallpaper)
@@ -512,52 +547,12 @@ fun HomeScreenLauncherContent(
             )
         }
 
-        // Settings Dialog
+        // Settings / Set Default Home Dialog
         if (isSettingsDialogOpen) {
-            AlertDialog(
-                onDismissRequest = { isSettingsDialogOpen = false },
-                containerColor = Color(0xFF141D2B),
-                title = {
-                    Text("⚙️ Launcher Options", color = Color.White, fontWeight = FontWeight.Bold)
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "Customize your 3D Circular Home Screen experience:",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.sp
-                        )
-
-                        Button(
-                            onClick = {
-                                isSettingsDialogOpen = false
-                                onChangeDefaultHome()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = glowColor, contentColor = Color.Black),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("📱 Set as Default Home Screen", fontWeight = FontWeight.Bold)
-                        }
-
-                        Button(
-                            onClick = {
-                                isSettingsDialogOpen = false
-                                onOpenAppSettings()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF223048), contentColor = Color.White),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("🎨 Colors & 25 Modes Setup", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { isSettingsDialogOpen = false }) {
-                        Text("Close", color = glowColor)
-                    }
-                }
+            SetDefaultLauncherDialog(
+                glowColor = glowColor,
+                onOpenSettings = onOpenAppSettings,
+                onDismiss = { isSettingsDialogOpen = false }
             )
         }
     }

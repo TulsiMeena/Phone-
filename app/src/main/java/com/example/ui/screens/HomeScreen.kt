@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import com.example.launcher.ui.HomeLauncherActivity
+import com.example.launcher.ui.SetDefaultLauncherDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,6 +101,15 @@ fun HomeScreen(
 ) {
     val scrollState = rememberScrollState()
     var showDeviceTips by remember { mutableStateOf(false) }
+    var showDefaultHomeDialog by remember { mutableStateOf(false) }
+
+    // Dialog for setting as Default Home Screen
+    if (showDefaultHomeDialog) {
+        SetDefaultLauncherDialog(
+            glowColor = Color(0xFF00E5FF),
+            onDismiss = { showDefaultHomeDialog = false }
+        )
+    }
 
     // Permission & Setup Assistant Modal Dialog
     if (showPermissionDialog) {
@@ -818,6 +828,33 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    // Direct 1-tap Set as Default Home button
+                    Button(
+                        onClick = { showDefaultHomeDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF132338),
+                            contentColor = Color(0xFF00E5FF)
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFF00E5FF).copy(alpha = 0.6f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Text("⚡", fontSize = 14.sp)
+                            Text(
+                                text = "📱 Set as Default Home (डिफ़ॉल्ट होम बनाएं)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -833,7 +870,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF), contentColor = Color.Black)
                         ) {
-                            Text("🏠 Open Home Screen", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text("🏠 Open Screen", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
 
                         OutlinedButton(
